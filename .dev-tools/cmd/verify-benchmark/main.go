@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,6 +26,7 @@ const (
 	defaultSampleRounds      = 7
 	defaultMaxRegression     = 0.25
 	defaultBenchCmdTimeout   = 60 * time.Second
+	benchCmdOutputLimitBytes = 256 * 1024
 	selfBenchFileCount       = 12
 	selfBenchPayloadBytes    = 4096
 	selfBenchBoundedCapBytes = 1024
@@ -85,8 +87,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		SkipGit:  hasGit != nil,
 	})
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "[%s] 创建隔离会话失败: %v\n", benchAtomLabel, err)
-		return 1
+		return emitBenchError(fmt.Errorf("创建隔离会话失败: %w", err), opts.asJSON, stdout, stderr)
 	}
 	defer func() { _ = sess.Close() }()
 
@@ -112,7 +113,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := sess.VerifyZeroPollution(); err != nil {
 		sess.MarkFailed()
 		out.Passed = false
-		out.Failure = err.Error()
+		if out.Failure != "" {
+			out.Failure += "; " + err.Error()
+		} else {
+			out.Failure = err.Error()
+		}
 	}
 
 	if out.Passed && strings.TrimSpace(opts.writeBaseline) != "" {
@@ -180,8 +185,8 @@ func validateBenchOptions(opts *benchOptions) error {
 	if opts.maxMedian < 0 || opts.maxP95 < 0 {
 		return errors.New("--max-median 与 --max-p95 不能为负")
 	}
-	if opts.maxRegression < 0 {
-		return fmt.Errorf("--max-regression 不能为负，收到 %v", opts.maxRegression)
+	if math.IsNaN(opts.maxRegression) || math.IsInf(opts.maxRegression, 0) || opts.maxRegression < 0 {
+		return fmt.Errorf("--max-regression 必须为非负有限数，收到 %v", opts.maxRegression)
 	}
 	if opts.cmdTimeout <= 0 {
 		return fmt.Errorf("--cmd-timeout 必须大于 0，收到 %s", opts.cmdTimeout)
@@ -201,14 +206,17 @@ func buildWorkload(absRoot string, sess *localinst.Session, opts benchOptions) f
 		return func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), opts.cmdTimeout)
 			defer cancel()
-			var out bytes.Buffer
+			out := localinst.NewBoundedBuffer(benchCmdOutputLimitBytes)
 			code := actionrunner.RunShell(ctx, actionrunner.ShellOptions{
 				WorkDir: absRoot,
 				Command: opts.shellCmd,
 				Env:     os.Environ(),
-				Stdout:  &out,
-				Stderr:  &out,
+				Stdout:  out,
+				Stderr:  out,
 			})
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("基准命令超时 (%s): %s", opts.cmdTimeout, strings.TrimSpace(out.String()))
+			}
 			if code != 0 {
 				return fmt.Errorf("基准命令失败 (exit=%d): %s", code, strings.TrimSpace(out.String()))
 			}

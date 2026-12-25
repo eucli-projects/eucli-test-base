@@ -2,6 +2,7 @@ package localinst
 
 import (
 	"context"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -350,12 +351,49 @@ func TestBenchmarkBaselineComparisonAndPersistence(t *testing.T) {
 		t.Fatalf("expected p95 regression failure, got %+v", cmp)
 	}
 
-	// Invalid baseline / negative ratio -> explicit error.
+	// Invalid baseline / negative / NaN / Inf ratio -> explicit error.
 	if _, err := CompareBaseline(okRes, BaselineSpec{Name: "bad", Median: 0}, 0.25); err == nil {
 		t.Fatal("expected error for zero baseline median")
 	}
-	if _, err := CompareBaseline(okRes, base, -0.1); err == nil {
-		t.Fatal("expected error for negative maxRegressionRatio")
+	if _, err := CompareBaseline(okRes, BaselineSpec{Name: "bad", Median: 10 * time.Millisecond, P95: -1}, 0.25); err == nil {
+		t.Fatal("expected error for negative baseline p95")
+	}
+	if _, err := CompareBaseline(okRes, BaselineSpec{Name: "bad", Median: 20 * time.Millisecond, P95: 10 * time.Millisecond}, 0.25); err == nil {
+		t.Fatal("expected error for baseline p95 < median")
+	}
+	for _, badRatio := range []float64{-0.1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := CompareBaseline(okRes, base, badRatio); err == nil {
+			t.Fatalf("expected error for invalid maxRegressionRatio=%v", badRatio)
+		}
+	}
+
+	// SaveBaseline must reject invalid BaselineSpec (never persist unreadable file).
+	badSavePath := filepath.Join(t.TempDir(), "should-not-exist.json")
+	for _, badSpec := range []BaselineSpec{
+		{Name: "zero-med", Median: 0, P95: 10 * time.Millisecond},
+		{Name: "neg-p95", Median: 10 * time.Millisecond, P95: -5 * time.Millisecond},
+		{Name: "inverted", Median: 20 * time.Millisecond, P95: 10 * time.Millisecond},
+	} {
+		if err := SaveBaseline(badSavePath, badSpec); err == nil {
+			t.Fatalf("expected SaveBaseline to reject invalid spec %+v", badSpec)
+		}
+	}
+	if _, err := os.Stat(badSavePath); !os.IsNotExist(err) {
+		t.Fatal("invalid SaveBaseline must not create output file")
+	}
+
+	// LoadBaseline must reject negative p95 and p95 < median.
+	for name, rawJSON := range map[string]string{
+		"neg-p95":  `{"name":"x","median":10000,"p95":-5}`,
+		"inverted": `{"name":"x","median":20000,"p95":10000}`,
+	} {
+		p := filepath.Join(t.TempDir(), name+".json")
+		if err := os.WriteFile(p, []byte(rawJSON), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadBaseline(p); err == nil {
+			t.Fatalf("expected LoadBaseline to reject %s (%s)", name, rawJSON)
+		}
 	}
 
 	// SaveBaseline & LoadBaseline round-trip.
@@ -369,5 +407,30 @@ func TestBenchmarkBaselineComparisonAndPersistence(t *testing.T) {
 	}
 	if loaded != base {
 		t.Fatalf("baseline round-trip mismatch: got=%+v want=%+v", loaded, base)
+	}
+}
+
+func TestRunBenchmarkP95AlwaysAtLeastMedian(t *testing.T) {
+	for _, rounds := range []int{1, 2, 5, 20} {
+		step := 0
+		res, err := RunBenchmark(BenchmarkOptions{
+			Name:         "p95-monotonic",
+			WarmupRounds: 0,
+			SampleRounds: rounds,
+		}, func() error {
+			step++
+			// Introduce deliberate duration variance on the second call so sorted[0] < sorted[1] at rounds==2.
+			if step == 2 {
+				timer := time.NewTimer(15 * time.Millisecond)
+				<-timer.C
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("RunBenchmark(rounds=%d) failed: %v", rounds, err)
+		}
+		if res.P95 < res.Median {
+			t.Fatalf("rounds=%d violated P95 >= Median invariant: median=%s p95=%s samples=%v", rounds, res.Median, res.P95, res.Samples)
+		}
 	}
 }

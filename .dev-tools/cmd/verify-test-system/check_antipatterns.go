@@ -10,18 +10,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"eucli-test-base-devtools/common/toolutil"
 )
 
 var (
-	timeDurationUnitNames = map[string]bool{
-		"Nanosecond":  true,
-		"Microsecond": true,
-		"Millisecond": true,
-		"Second":      true,
-		"Minute":      true,
-		"Hour":        true,
+	timeDurationUnitValues = map[string]float64{
+		"Nanosecond":  float64(time.Nanosecond),
+		"Microsecond": float64(time.Microsecond),
+		"Millisecond": float64(time.Millisecond),
+		"Second":      float64(time.Second),
+		"Minute":      float64(time.Minute),
+		"Hour":        float64(time.Hour),
 	}
 	abortSignalTimeoutLitRe = regexp.MustCompile(`\bAbortSignal\s*\.\s*timeout\s*\(\s*([0-9][0-9_]*(?:\s*[*+\-/]\s*[0-9][0-9_]*)*)\s*\)`)
 )
@@ -150,91 +151,98 @@ func isSelectorFromPkg(expr ast.Expr, aliases map[string]string, pkgPath, selNam
 	return aliases[ident.Name] == pkgPath
 }
 
-// isRawDurationLiteral reports whether expr is a hardcoded inline duration literal
-// (e.g. 5*time.Second, time.Second, time.Duration(5000)) rather than a named constant,
-// variable, struct field, or explicit zero (Timeout: 0).
+// isRawDurationLiteral reports whether expr is a non-zero hardcoded inline duration literal
+// (e.g. 5*time.Second, time.Duration(5)*time.Second, +5*time.Second, -time.Second, 5*1000)
+// rather than a named constant, variable, struct field, or explicit zero (0, 0*time.Second, time.Duration(0)).
 func isRawDurationLiteral(expr ast.Expr, aliases map[string]string) bool {
+	val, ok := evalRawDurationLiteral(expr, aliases)
+	return ok && val != 0
+}
+
+func evalRawDurationLiteral(expr ast.Expr, aliases map[string]string) (float64, bool) {
 	switch e := expr.(type) {
 	case *ast.ParenExpr:
-		return isRawDurationLiteral(e.X, aliases)
+		return evalRawDurationLiteral(e.X, aliases)
 	case *ast.BasicLit:
-		return isNonZeroNumberLit(e)
+		return parseNumberLit(e)
 	case *ast.SelectorExpr:
-		return isTimeUnitSelector(e, aliases)
+		return evalTimeUnitSelector(e, aliases)
+	case *ast.UnaryExpr:
+		return evalUnaryDurationLiteral(e, aliases)
 	case *ast.BinaryExpr:
-		return isDurationLiteralBinaryExpr(e, aliases)
+		return evalBinaryDurationLiteral(e, aliases)
 	case *ast.CallExpr:
-		return isDurationConversionOfLiteral(e, aliases)
+		return evalDurationConversion(e, aliases)
 	default:
-		return false
+		return 0, false
 	}
 }
 
-func isDurationLiteralBinaryExpr(bin *ast.BinaryExpr, aliases map[string]string) bool {
+func evalUnaryDurationLiteral(u *ast.UnaryExpr, aliases map[string]string) (float64, bool) {
+	if u.Op != token.ADD && u.Op != token.SUB {
+		return 0, false
+	}
+	v, ok := evalRawDurationLiteral(u.X, aliases)
+	if !ok {
+		return 0, false
+	}
+	if u.Op == token.SUB {
+		return -v, true
+	}
+	return v, true
+}
+
+func evalBinaryDurationLiteral(bin *ast.BinaryExpr, aliases map[string]string) (float64, bool) {
+	l, okL := evalRawDurationLiteral(bin.X, aliases)
+	r, okR := evalRawDurationLiteral(bin.Y, aliases)
+	if !okL || !okR {
+		return 0, false
+	}
 	switch bin.Op {
-	case token.MUL, token.QUO, token.ADD, token.SUB:
-		return isPureLiteralOrTimeUnit(bin.X, aliases) && isPureLiteralOrTimeUnit(bin.Y, aliases) &&
-			(containsTimeUnit(bin.X, aliases) || containsTimeUnit(bin.Y, aliases))
+	case token.MUL:
+		return l * r, true
+	case token.QUO:
+		if r == 0 {
+			return 0, false
+		}
+		return l / r, true
+	case token.ADD:
+		return l + r, true
+	case token.SUB:
+		return l - r, true
 	default:
-		return false
+		return 0, false
 	}
 }
 
-func isDurationConversionOfLiteral(call *ast.CallExpr, aliases map[string]string) bool {
+func evalDurationConversion(call *ast.CallExpr, aliases map[string]string) (float64, bool) {
 	if len(call.Args) != 1 || !isSelectorFromPkg(call.Fun, aliases, "time", "Duration") {
-		return false
+		return 0, false
 	}
-	return isRawDurationLiteral(call.Args[0], aliases)
+	return evalRawDurationLiteral(call.Args[0], aliases)
 }
 
-func isPureLiteralOrTimeUnit(expr ast.Expr, aliases map[string]string) bool {
-	switch e := expr.(type) {
-	case *ast.ParenExpr:
-		return isPureLiteralOrTimeUnit(e.X, aliases)
-	case *ast.BasicLit:
-		return e.Kind == token.INT || e.Kind == token.FLOAT
-	case *ast.SelectorExpr:
-		return isTimeUnitSelector(e, aliases)
-	case *ast.BinaryExpr:
-		return isPureLiteralOrTimeUnit(e.X, aliases) && isPureLiteralOrTimeUnit(e.Y, aliases)
-	default:
-		return false
-	}
-}
-
-func containsTimeUnit(expr ast.Expr, aliases map[string]string) bool {
-	switch e := expr.(type) {
-	case *ast.ParenExpr:
-		return containsTimeUnit(e.X, aliases)
-	case *ast.SelectorExpr:
-		return isTimeUnitSelector(e, aliases)
-	case *ast.BinaryExpr:
-		return containsTimeUnit(e.X, aliases) || containsTimeUnit(e.Y, aliases)
-	default:
-		return false
-	}
-}
-
-func isTimeUnitSelector(sel *ast.SelectorExpr, aliases map[string]string) bool {
+func evalTimeUnitSelector(sel *ast.SelectorExpr, aliases map[string]string) (float64, bool) {
 	ident, ok := sel.X.(*ast.Ident)
 	if !ok || aliases[ident.Name] != "time" {
-		return false
+		return 0, false
 	}
-	return timeDurationUnitNames[sel.Sel.Name]
+	val, exists := timeDurationUnitValues[sel.Sel.Name]
+	return val, exists
 }
 
-func isNonZeroNumberLit(lit *ast.BasicLit) bool {
+func parseNumberLit(lit *ast.BasicLit) (float64, bool) {
 	if lit.Kind != token.INT && lit.Kind != token.FLOAT {
-		return false
+		return 0, false
 	}
 	clean := strings.ReplaceAll(lit.Value, "_", "")
 	if v, err := strconv.ParseInt(clean, 0, 64); err == nil {
-		return v != 0
+		return float64(v), true
 	}
 	if v, err := strconv.ParseFloat(clean, 64); err == nil {
-		return v != 0
+		return v, true
 	}
-	return false
+	return 0, false
 }
 
 func inspectTSAntiPatterns(absPath, relSlash string) []toolutil.Finding {
@@ -242,7 +250,7 @@ func inspectTSAntiPatterns(absPath, relSlash string) []toolutil.Finding {
 	if err != nil {
 		return nil
 	}
-	clean := stripJSCommentsPreserveNewlines(string(raw))
+	clean := blankJSNonCodePreserveNewlines(string(raw))
 	matches := abortSignalTimeoutLitRe.FindAllStringSubmatchIndex(clean, -1)
 	if len(matches) == 0 {
 		return nil
@@ -258,6 +266,168 @@ func inspectTSAntiPatterns(absPath, relSlash string) []toolutil.Finding {
 		))
 	}
 	return findings
+}
+
+// blankJSNonCodePreserveNewlines blanks JS/TS comments, quoted strings, regex literals,
+// and template literal static text while preserving newlines and ${...} template expressions.
+func blankJSNonCodePreserveNewlines(src string) string {
+	b := []byte(strings.ReplaceAll(src, "\r\n", "\n"))
+	scanJSSegment(b, 0, false)
+	return string(b)
+}
+
+func scanJSSegment(b []byte, start int, stopOnCloseBrace bool) int {
+	braceDepth := 0
+	for i := start; i < len(b); i++ {
+		ch := b[i]
+		if stopOnCloseBrace {
+			if ch == '{' {
+				braceDepth++
+				continue
+			}
+			if ch == '}' {
+				if braceDepth == 0 {
+					return i
+				}
+				braceDepth--
+				continue
+			}
+		}
+		switch ch {
+		case '\'', '"':
+			i = blankJSQuotedString(b, i, ch)
+		case '`':
+			i = blankJSTemplateLiteral(b, i)
+		case '/':
+			i = handleJSSlash(b, i)
+		}
+	}
+	return len(b) - 1
+}
+
+func handleJSSlash(b []byte, pos int) int {
+	if pos+1 < len(b) && b[pos+1] == '/' {
+		return blankUntilNewline(b, pos)
+	}
+	if pos+1 < len(b) && b[pos+1] == '*' {
+		return blankJSBlockComment(b, pos)
+	}
+	if canStartJSRegex(b, pos) {
+		return blankJSRegexLiteral(b, pos)
+	}
+	return pos
+}
+
+func canStartJSRegex(b []byte, slashPos int) bool {
+	i := slashPos - 1
+	for i >= 0 && (b[i] == ' ' || b[i] == '\t' || b[i] == '\n') {
+		i--
+	}
+	if i < 0 {
+		return true
+	}
+	switch b[i] {
+	case '=', '(', ',', ':', ';', '!', '&', '|', '?', '{', '[', '+', '-', '*', '%', '^', '~', '<', '>':
+		return true
+	}
+	return endsWithJSKeyword(b, i)
+}
+
+func endsWithJSKeyword(b []byte, end int) bool {
+	start := end
+	for start >= 0 && isJSIdentChar(b[start]) {
+		start--
+	}
+	word := string(b[start+1 : end+1])
+	switch word {
+	case "return", "case", "throw", "in", "of", "typeof", "void", "delete", "new", "yield", "await":
+		return true
+	default:
+		return false
+	}
+}
+
+func isJSIdentChar(ch byte) bool {
+	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '$'
+}
+
+func blankJSRegexLiteral(b []byte, start int) int {
+	inClass := false
+	for i := start + 1; i < len(b); i++ {
+		ch := b[i]
+		if ch == '\n' {
+			return i
+		}
+		if ch == '\\' && i+1 < len(b) && b[i+1] != '\n' {
+			b[i] = ' '
+			b[i+1] = ' '
+			i++
+			continue
+		}
+		if ch == '[' {
+			inClass = true
+		} else if ch == ']' {
+			inClass = false
+		} else if ch == '/' && !inClass {
+			b[start] = ' '
+			b[i] = ' '
+			return i
+		}
+		b[i] = ' '
+	}
+	return len(b) - 1
+}
+
+// blankJSQuotedString blanks '...' or "..." content, stopping at unescaped newline
+// so malformed or regex-adjacent apostrophes cannot swallow later lines.
+func blankJSQuotedString(b []byte, start int, quote byte) int {
+	b[start] = ' '
+	for i := start + 1; i < len(b); i++ {
+		ch := b[i]
+		if ch == '\n' {
+			return i
+		}
+		if ch == '\\' && i+1 < len(b) {
+			b[i] = ' '
+			if b[i+1] != '\n' {
+				b[i+1] = ' '
+			}
+			i++
+			continue
+		}
+		b[i] = ' '
+		if ch == quote {
+			return i
+		}
+	}
+	return len(b) - 1
+}
+
+func blankJSTemplateLiteral(b []byte, start int) int {
+	b[start] = ' '
+	for i := start + 1; i < len(b); i++ {
+		ch := b[i]
+		if ch == '\\' && i+1 < len(b) {
+			b[i] = ' '
+			if b[i+1] != '\n' {
+				b[i+1] = ' '
+			}
+			i++
+			continue
+		}
+		if ch == '`' {
+			b[i] = ' '
+			return i
+		}
+		if ch == '$' && i+1 < len(b) && b[i+1] == '{' {
+			i = scanJSSegment(b, i+2, true)
+			continue
+		}
+		if ch != '\n' {
+			b[i] = ' '
+		}
+	}
+	return len(b) - 1
 }
 
 func ap01Finding(file string, line int, msg, hint string) toolutil.Finding {

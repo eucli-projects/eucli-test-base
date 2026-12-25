@@ -3,6 +3,7 @@ package localinst
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"time"
@@ -74,8 +75,7 @@ func RunBenchmark(opts BenchmarkOptions, fn func() error) (BenchmarkResult, erro
 	sorted := append([]time.Duration(nil), samples...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
 	median := sorted[len(sorted)/2]
-	p95Idx := int(float64(len(sorted)-1) * 0.95)
-	p95 := sorted[p95Idx]
+	p95 := nearestRankPercentile(sorted, 0.95)
 
 	passed := (opts.MaxMedian <= 0 || median <= opts.MaxMedian) && (opts.MaxP95 <= 0 || p95 <= opts.MaxP95)
 	return BenchmarkResult{
@@ -87,17 +87,38 @@ func RunBenchmark(opts BenchmarkOptions, fn func() error) (BenchmarkResult, erro
 	}, nil
 }
 
+func nearestRankPercentile(sorted []time.Duration, quantile float64) time.Duration {
+	idx := int(math.Ceil(float64(len(sorted))*quantile)) - 1
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(sorted) {
+		idx = len(sorted) - 1
+	}
+	return sorted[idx]
+}
+
+func validateBaselineSpec(spec BaselineSpec) error {
+	if spec.Median <= 0 {
+		return fmt.Errorf("基线中位数 median 必须大于 0，收到 %s", spec.Median)
+	}
+	if spec.P95 < 0 {
+		return fmt.Errorf("基线 P95 p95 不能为负，收到 %s", spec.P95)
+	}
+	if spec.P95 > 0 && spec.P95 < spec.Median {
+		return fmt.Errorf("基线 P95 (%s) 不能小于基线中位数 (%s)", spec.P95, spec.Median)
+	}
+	return nil
+}
+
 // CompareBaseline compares measured median and p95 timings against a reference BaselineSpec,
 // failing when either regression ratio exceeds maxRegressionRatio (e.g. 0.25 for +25%).
 func CompareBaseline(result BenchmarkResult, baseline BaselineSpec, maxRegressionRatio float64) (BaselineComparison, error) {
-	if maxRegressionRatio < 0 {
-		return BaselineComparison{}, fmt.Errorf("最大允许退化比例 maxRegressionRatio 不能为负，收到 %v", maxRegressionRatio)
+	if math.IsNaN(maxRegressionRatio) || math.IsInf(maxRegressionRatio, 0) || maxRegressionRatio < 0 {
+		return BaselineComparison{}, fmt.Errorf("最大允许退化比例 maxRegressionRatio 必须为非负有限数，收到 %v", maxRegressionRatio)
 	}
-	if baseline.Median <= 0 {
-		return BaselineComparison{}, fmt.Errorf("基线中位数 baseline.Median 必须大于 0，收到 %s", baseline.Median)
-	}
-	if baseline.P95 < 0 {
-		return BaselineComparison{}, fmt.Errorf("基线 P95 baseline.P95 不能为负，收到 %s", baseline.P95)
+	if err := validateBaselineSpec(baseline); err != nil {
+		return BaselineComparison{}, err
 	}
 
 	medianRatio := float64(result.Median-baseline.Median) / float64(baseline.Median)
@@ -131,14 +152,17 @@ func LoadBaseline(path string) (BaselineSpec, error) {
 	if err := json.Unmarshal(raw, &spec); err != nil {
 		return BaselineSpec{}, fmt.Errorf("解析性能基线文件 %q 失败: %w", path, err)
 	}
-	if spec.Median <= 0 {
-		return BaselineSpec{}, fmt.Errorf("性能基线文件 %q 缺少合法正数 median", path)
+	if err := validateBaselineSpec(spec); err != nil {
+		return BaselineSpec{}, fmt.Errorf("性能基线文件 %q 校验失败: %w", path, err)
 	}
 	return spec, nil
 }
 
-// SaveBaseline atomically persists a BaselineSpec JSON file.
+// SaveBaseline validates and atomically persists a BaselineSpec JSON file.
 func SaveBaseline(path string, spec BaselineSpec) error {
+	if err := validateBaselineSpec(spec); err != nil {
+		return fmt.Errorf("拒绝写入非法性能基线: %w", err)
+	}
 	raw, err := json.MarshalIndent(spec, "", "  ")
 	if err != nil {
 		return fmt.Errorf("序列化性能基线失败: %w", err)

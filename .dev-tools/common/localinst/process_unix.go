@@ -22,7 +22,7 @@ func attachPlatformProcess(_ *platformHandle, _ *exec.Cmd) error {
 }
 
 func terminatePlatformTree(_ *platformHandle, cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) error {
-	if cmd == nil || cmd.Process == nil {
+	if cmd == nil || cmd.Process == nil || cmd.Process.Pid <= 0 {
 		return nil
 	}
 	pid := cmd.Process.Pid
