@@ -4,9 +4,9 @@
 
 ## [0.3.0] - 2026-12-25
 
-- 新增三颗纯标准库 Go 独立验证原子并接入 `eucli-run.json`：`verify-stranger-check`（`atom-stranger-check`，陌生人视角复核宿主机盘符/用户主目录/UNC/私网 IP 与自定义禁用词，接入 `verify-static`）、`verify-benchmark`（`atom-verify-benchmark`，扩展 `localinst.BaselineSpec` / `CompareBaseline` 实现预热多轮绝对阈值与基线回归双门禁，接入 `verify-instances-local`）、`verify-subprocess`（`atom-verify-subprocess`，跨平台实机验收输出截断、高频行级限流与取消后孙进程树彻底清零及端口/锁释放，接入 `verify-instances-local`）。
+- 新增跨语言性能基准与基线回归验收原子 `verify-benchmark`（注册为 `atom-verify-benchmark` 并接入 `verify-instances-local`），同步在 `common/localinst` 扩展 `BaselineSpec` / `CompareBaseline` / `LoadBaseline` / `SaveBaseline`，支持预热多轮中位数/P95 绝对阈值与基线 JSON 回归退化双重门禁。
 - `verify-test-system` 新增 `AP-01` 静态反模式检查（基于 Go AST 拦截生产代码中 `http.Client.Timeout` / `context.WithTimeout` 及 TS/JS `AbortSignal.timeout` 的一刀切硬编码数字时长）与 `CI-01` 并发组门禁（防止同时监听 `push` 与 `pull_request` 且启用 `cancel-in-progress: true` 时互取消），并同步修复本仓 `.github/workflows/{ci.yml,doc-check.yml}` 并发组键。
-- 新增零依赖可复用契约验证套件 `.dev-tools/common/contractkit`，一次性覆盖缓存原地修改与失效依据校验、刷新归属与静默空转检查、单项故障爆炸半径隔离、数据迁移原子回滚与备份篡改拦截、扩展冷装/升级/活动任务拦截与四类破包验证，以及双向 + fail-closed 安全策略判定验证（全套内置正向与负向反证单测）。
+- 修复 `common/localinst` Unix 进程树终止在父进程快速退出后偶发遗留孙进程的边界条件，补发进程组 `SIGKILL` 清扫。
 
 ## [0.2.0] - 2026-12-25
 

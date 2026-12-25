@@ -27,7 +27,7 @@
 
 | 模块 / 工具 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
-| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎、CI 路由、预览原语与六大契约验证套件 (`contractkit`) | 扩展新验证原子、接入业务造数主题、编写隔离实机或契约验证时 |
+| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎、CI 路由与预览原语 | 扩展新验证原子、接入业务造数主题或编写隔离实机工具时 |
 | [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序编排薄封装动作，防循环依赖并跨平台透传退出码 | 维护组合验证入口或排查动作串行调度时 |
 | [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI 并保留 `*-local` 兜底 | 调整云端验证路由、排查未推送拦截或离线兜底时 |
 | [测试数据生成器 (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | 测试数据即代码：必备基底 + 主题原子 + 预设 + 冻结故障样本，外部目录注入与安全回收 | 生成确定性隔离数据、扩展业务主题或排查目标目录守卫时 |
@@ -39,10 +39,8 @@
 | [静态文档体检 (`verify-doc-check`)](.dev-tools/cmd/verify-doc-check/README.md) | 封装无状态 `edm` 执行严格文档与一跳直达门禁 | 死链、野文档、一跳深度超限、依赖锚点与临时目录双项负向反证 |
 | [静态密钥扫描 (`verify-secret-scan`)](.dev-tools/cmd/verify-secret-scan/README.md) | 封装 `gitleaks` 执行工作区/暂存区/全量历史脱敏扫描 | `.gitleaks.toml` 官方规则继承校验与运行时合成陷阱负向反证 |
 | [静态代码检查 (`verify-static-lint`)](.dev-tools/cmd/verify-static-lint/README.md) | 统一执行 `gofmt`、`go vet` 与 `golangci-lint`（含配置核验与串行锁保护） | `.dev-tools` 及仓内 Go 模块的编译/类型/广义 Lint 规则门禁 |
-| [陌生人视角复核 (`verify-stranger-check`)](.dev-tools/cmd/verify-stranger-check/README.md) | 扫描公开源码、配置、清单、脚本与文档，拦截本机私密上下文残留 | 硬编码盘符/用户主目录/UNC 路径、私网 RFC1918 IP 及调用方自定义私有词条 |
 | [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验仓库测试与治理体系自身是否遵守全部硬性规范 | 导入与同级隔离、原子独立性、多栈 Lint/密钥/Git/CI 并发组 (`CI-01`)、硬编码超时反模式 (`AP-01`)、文档树与洁净度 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 以真实独立探针二进制验证多实例隔离与零污染契约 | 并发端口/数据隔离、锁与端口冲突拒绝、参数优先级、孙进程清零与零污染 |
 | [测试数据端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验 `eucli-testdata` 全生命周期与确定性指纹契约 | 逐字节确定性、防重追加、非法/受保护目录拒绝、安全回收与源码树零污染 |
 | [可复现构建验收 (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | 双独立临时目录与独立缓存下核验产物逐字节一致 | Go 静态可复现编译、通用命令文件与 `.zip`/`.tar.gz` 归档逐项差异定位及工作区零污染 |
 | [性能基准验收 (`verify-benchmark`)](.dev-tools/cmd/verify-benchmark/README.md) | 预热加多轮采样的中位数/P95 性能门禁原子 | 内置自基准与外部命令基准、绝对阈值与基线 JSON 回归退化双重门禁 |
-| [子进程保护验收 (`verify-subprocess`)](.dev-tools/cmd/verify-subprocess/README.md) | 自拉起受控辅助进程跨平台实机验收子进程防护 | 输出量受控截断、高频行级限流防阻塞、取消后顽固孙进程树清零与端口/锁释放 |

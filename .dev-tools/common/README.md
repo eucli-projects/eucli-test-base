@@ -14,4 +14,3 @@
 | `ciroute` | 可注入测试的云端 CI 路由器（递归守卫、脏工作区/游离 HEAD/远端 SHA 核验、防重复派发等待、历史结果复用、重跑排除集、低频轮询与失败日志尾部摘录） |
 | `actionrunner` | `eucli-run.json` 解析、环境变量调用栈防环与深度上限守卫、跨平台外壳执行与进程树取消联动 |
 | `preview` | 可复用本地隔离预览原语（单行就绪 JSON 协议、原子 `ready-file` 写入、`stdin` EOF/`stop` 与系统信号监听、环境黑名单过滤） |
-| `contractkit` | 零业务耦合可复用契约验证套件：缓存原地修改与失效依据校验（`VerifyCacheInvalidation`）、刷新归属与静默空转校验（`VerifyRefreshOwnership`）、单项故障爆炸半径隔离（`VerifyBlastRadiusIsolation`）、数据迁移回滚与备份篡改拦截（`VerifyMigrationSafety`）、扩展全生命周期与四类破包拦截（`VerifyExtensionLifecycle`）、双向与 fail-closed 安全策略判定验证（`VerifySecurityPolicy`） |
