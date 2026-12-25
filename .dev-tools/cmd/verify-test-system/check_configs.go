@@ -617,10 +617,7 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 		return findings
 	}
 	for _, e := range entries {
-		if e.IsDir() || e.Name() == "doc-check.yml" || (!strings.HasSuffix(e.Name(), ".yml") && !strings.HasSuffix(e.Name(), ".yaml")) {
-			continue
-		}
-		if strings.HasPrefix(e.Name(), "release") {
+		if e.IsDir() || (!strings.HasSuffix(e.Name(), ".yml") && !strings.HasSuffix(e.Name(), ".yaml")) {
 			continue
 		}
 		rel := ".github/workflows/" + e.Name()
@@ -629,6 +626,10 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 			continue
 		}
 		txt := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		findings = append(findings, checkWorkflowConcurrencyGroup(rel, txt)...)
+		if e.Name() == "doc-check.yml" || strings.HasPrefix(e.Name(), "release") {
+			continue
+		}
 		findings = append(findings, checkHeavyWorkflowEvents(rel, txt)...)
 		if strings.Contains(txt, "actions/checkout") && (e.Name() == "ci.yml" || strings.Contains(txt, "gitleaks") || strings.Contains(txt, "edm")) && !strings.Contains(txt, "fetch-depth: 0") {
 			findings = append(findings, toolutil.Finding{
@@ -640,6 +641,169 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 		}
 	}
 	return findings
+}
+
+func checkWorkflowConcurrencyGroup(rel, txt string) []toolutil.Finding {
+	if !workflowTriggersEvent(txt, "push") || !workflowTriggersEvent(txt, "pull_request") {
+		return nil
+	}
+	groupVal, cancelInProgress, lineNo := parseTopLevelConcurrency(txt)
+	if !cancelInProgress || strings.Contains(groupVal, "github.event_name") {
+		return nil
+	}
+	return []toolutil.Finding{{
+		RuleID:  "CI-01",
+		File:    rel,
+		Line:    lineNo,
+		Message: "同时监听 push 与 pull_request 且启用 cancel-in-progress: true 时，concurrency.group 未区分 github.event_name，会导致 push 与 PR 互取消",
+		FixHint: "将 group 改为 ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}",
+	}}
+}
+
+func workflowTriggersEvent(txt, eventName string) bool {
+	inOn := false
+	childIndent := -1
+	for _, line := range strings.Split(txt, "\n") {
+		clean := stripYAMLComment(line)
+		if clean == "" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if indent == 0 && (!inOn || !strings.HasPrefix(clean, "-")) {
+			isOn, rest := parseTopLevelOnLine(clean)
+			if !isOn {
+				if inOn {
+					break
+				}
+				continue
+			}
+			if rest != "" {
+				return matchInlineOnEvents(rest, eventName)
+			}
+			inOn = true
+			childIndent = -1
+			continue
+		}
+		if !inOn {
+			continue
+		}
+		if childIndent < 0 {
+			childIndent = indent
+		}
+		if indent != childIndent {
+			continue
+		}
+		if matchBlockOnChild(clean, eventName) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseTopLevelOnLine(clean string) (bool, string) {
+	k, v, ok := strings.Cut(clean, ":")
+	if !ok || unquoteYAML(k) != "on" {
+		return false, ""
+	}
+	return true, strings.TrimSpace(v)
+}
+
+func matchInlineOnEvents(rest, eventName string) bool {
+	if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
+		for _, item := range strings.Split(strings.Trim(rest, "[]"), ",") {
+			if unquoteYAML(item) == eventName {
+				return true
+			}
+		}
+		return false
+	}
+	if strings.HasPrefix(rest, "{") && strings.HasSuffix(rest, "}") {
+		inner := strings.TrimSpace(rest[1 : len(rest)-1])
+		for _, pair := range splitTopLevelYAMLFlow(inner) {
+			if k, _, ok := strings.Cut(pair, ":"); ok && unquoteYAML(k) == eventName {
+				return true
+			}
+		}
+		return false
+	}
+	return unquoteYAML(rest) == eventName
+}
+
+func splitTopLevelYAMLFlow(s string) []string {
+	var parts []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '[', '{':
+			depth++
+		case ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	if tail := strings.TrimSpace(s[start:]); tail != "" {
+		parts = append(parts, tail)
+	}
+	return parts
+}
+
+func matchBlockOnChild(clean, eventName string) bool {
+	if strings.HasPrefix(clean, "-") {
+		return unquoteYAML(strings.TrimPrefix(clean, "-")) == eventName
+	}
+	if k, _, ok := strings.Cut(clean, ":"); ok {
+		return unquoteYAML(k) == eventName
+	}
+	return false
+}
+
+func parseTopLevelConcurrency(txt string) (groupVal string, cancelInProgress bool, lineNo int) {
+	inConc := false
+	concLine := 0
+	groupLine := 0
+	for idx, line := range strings.Split(txt, "\n") {
+		clean := stripYAMLComment(line)
+		if clean == "" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if indent == 0 {
+			if clean == "concurrency:" {
+				inConc = true
+				concLine = idx + 1
+				continue
+			}
+			if inConc {
+				break
+			}
+			continue
+		}
+		if !inConc {
+			continue
+		}
+		k, v, ok := strings.Cut(clean, ":")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(k) {
+		case "group":
+			groupVal = unquoteYAML(v)
+			groupLine = idx + 1
+		case "cancel-in-progress":
+			cancelInProgress = strings.EqualFold(unquoteYAML(v), "true")
+		}
+	}
+	if groupLine > 0 {
+		return groupVal, cancelInProgress, groupLine
+	}
+	return groupVal, cancelInProgress, concLine
 }
 
 func checkHeavyWorkflowEvents(rel, txt string) []toolutil.Finding {
@@ -677,7 +841,8 @@ func extractTopOnEventBlock(txt, eventName string) string {
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		if indent == 0 {
-			inOn = clean == "on:"
+			isOn, _ := parseTopLevelOnLine(clean)
+			inOn = isOn
 			if inEv {
 				break
 			}
@@ -687,7 +852,7 @@ func extractTopOnEventBlock(txt, eventName string) string {
 			continue
 		}
 		if !inEv {
-			if clean == eventName+":" {
+			if k, _, ok := strings.Cut(clean, ":"); ok && unquoteYAML(k) == eventName {
 				inEv = true
 				evIndent = indent
 				sb.WriteString(clean + "\n")

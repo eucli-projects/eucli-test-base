@@ -2,6 +2,12 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.3.0] - 2026-12-25
+
+- 新增跨语言性能基准与基线回归验收原子 `verify-benchmark`（注册为 `atom-verify-benchmark` 并接入 `verify-instances-local`），同步在 `common/localinst` 扩展 `BaselineSpec` / `CompareBaseline` / `LoadBaseline` / `SaveBaseline`，支持预热多轮中位数/P95 绝对阈值与基线 JSON 回归退化双重门禁。
+- `verify-test-system` 新增 `AP-01` 静态反模式检查（基于 Go AST 拦截生产代码中 `http.Client.Timeout` / `context.WithTimeout` 及 TS/JS `AbortSignal.timeout` 的一刀切硬编码数字时长）与 `CI-01` 并发组门禁（防止同时监听 `push` 与 `pull_request` 且启用 `cancel-in-progress: true` 时互取消），并同步修复本仓 `.github/workflows/{ci.yml,doc-check.yml}` 并发组键。
+- 修复 `common/localinst` Unix 进程树终止在父进程快速退出后偶发遗留孙进程的边界条件，补发进程组 `SIGKILL` 清扫。
+
 ## [0.2.0] - 2026-12-25
 
 - `verify-test-system` 新增按需激活的多技术栈静态检查配置门禁：`LINT-09`（Rust `Cargo.toml` / `src-tauri/Cargo.toml` Clippy 基线）、`LINT-10`（TypeScript `tsconfig.json` 严格模式与 ESLint 关键规则保护）、`LINT-11`（Python `pyproject.toml` Ruff 基线），纯 Go 仓库自动跳过零误报。
