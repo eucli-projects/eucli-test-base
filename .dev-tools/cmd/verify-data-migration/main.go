@@ -10,7 +10,7 @@ import (
 var spec = toolutil.PlaceholderSpec{
 	Name:        "verify-data-migration",
 	Title:       "数据迁移与故障恢复安全",
-	WhenNeeded:  "仅进入正式阶段且存在本地持久化结构跨版本升级的仓库需要",
+	WhenNeeded:  "存在本地持久化结构演进、跨版本升级或旧版数据兼容需求的仓库需要",
 	WhatToBuild: "按本仓存储格式就地补齐多步跨版升级、缺步中断不留脏状态、备份回滚、坏备份显式报错与局部损坏不引发全量清空实测",
 }
 
