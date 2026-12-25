@@ -32,6 +32,8 @@ func terminatePlatformTree(_ *platformHandle, cmd *exec.Cmd, done <-chan struct{
 		defer timer.Stop()
 		select {
 		case <-done:
+			// Also sweep any lingering descendant in the process group if root exited quickly.
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
 			return nil
 		case <-timer.C:
 		}

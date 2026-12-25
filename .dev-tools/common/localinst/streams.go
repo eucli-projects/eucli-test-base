@@ -56,6 +56,13 @@ func (b *BoundedBuffer) Truncated() bool {
 	return b.truncated
 }
 
+// TotalBytes returns the total number of bytes written into the buffer before truncation.
+func (b *BoundedBuffer) TotalBytes() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.totalSeen
+}
+
 // String returns the captured text, appending an explicit truncation marker if truncated.
 func (b *BoundedBuffer) String() string {
 	b.mu.Lock()

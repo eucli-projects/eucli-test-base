@@ -2,6 +2,12 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.3.0] - 2026-12-25
+
+- 新增三颗纯标准库 Go 独立验证原子并接入 `eucli-run.json`：`verify-stranger-check`（`atom-stranger-check`，陌生人视角复核宿主机盘符/用户主目录/UNC/私网 IP 与自定义禁用词，接入 `verify-static`）、`verify-benchmark`（`atom-verify-benchmark`，扩展 `localinst.BaselineSpec` / `CompareBaseline` 实现预热多轮绝对阈值与基线回归双门禁，接入 `verify-instances-local`）、`verify-subprocess`（`atom-verify-subprocess`，跨平台实机验收输出截断、高频行级限流与取消后孙进程树彻底清零及端口/锁释放，接入 `verify-instances-local`）。
+- `verify-test-system` 新增 `AP-01` 静态反模式检查（基于 Go AST 拦截生产代码中 `http.Client.Timeout` / `context.WithTimeout` 及 TS/JS `AbortSignal.timeout` 的一刀切硬编码数字时长）与 `CI-01` 并发组门禁（防止同时监听 `push` 与 `pull_request` 且启用 `cancel-in-progress: true` 时互取消），并同步修复本仓 `.github/workflows/{ci.yml,doc-check.yml}` 并发组键。
+- 新增零依赖可复用契约验证套件 `.dev-tools/common/contractkit`，一次性覆盖缓存原地修改与失效依据校验、刷新归属与静默空转检查、单项故障爆炸半径隔离、数据迁移原子回滚与备份篡改拦截、扩展冷装/升级/活动任务拦截与四类破包验证，以及双向 + fail-closed 安全策略判定验证（全套内置正向与负向反证单测）。
+
 ## [0.2.0] - 2026-12-25
 
 - `verify-test-system` 新增按需激活的多技术栈静态检查配置门禁：`LINT-09`（Rust `Cargo.toml` / `src-tauri/Cargo.toml` Clippy 基线）、`LINT-10`（TypeScript `tsconfig.json` 严格模式与 ESLint 关键规则保护）、`LINT-11`（Python `pyproject.toml` Ruff 基线），纯 Go 仓库自动跳过零误报。

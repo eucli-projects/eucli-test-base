@@ -259,6 +259,12 @@ func TestNegativeProofEveryMetaRule(t *testing.T) {
 		{"TPL-01", func(t *testing.T, r string) {
 			writeFile(t, r, "eucli-templates.json", `{"schemaVersion":1,"templates":{"eucli-repo-base":"v0.1.0"}}`)
 		}},
+		{"AP-01", func(t *testing.T, r string) {
+			writeFile(t, r, "pkg/pub/hardtimeout.go", "package pub\nimport (\"net/http\"; \"time\")\nfunc c() *http.Client { return &http.Client{Timeout: 5 * time.Second} }\n")
+		}},
+		{"CI-01", func(t *testing.T, r string) {
+			writeFile(t, r, ".github/workflows/doc-check.yml", "name: Doc\non:\n  push:\n  pull_request:\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref_name }}\n  cancel-in-progress: true\njobs:\n  doc:\n    uses: org/repo/.github/workflows/reusable-doc-check.yml@main\n")
+		}},
 	}
 
 	for _, tc := range cases {

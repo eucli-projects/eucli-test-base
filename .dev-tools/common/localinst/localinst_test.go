@@ -297,3 +297,77 @@ func TestBenchmarkHelperWarmupMedianAndThreshold(t *testing.T) {
 		t.Fatalf("unexpected benchmark result: %+v", res)
 	}
 }
+
+func TestBenchmarkBaselineComparisonAndPersistence(t *testing.T) {
+	base := BaselineSpec{
+		Name:   "core-op",
+		Median: 100 * time.Millisecond,
+		P95:    120 * time.Millisecond,
+	}
+
+	// Within tolerance (+20% <= 25%) -> PASS.
+	okRes := BenchmarkResult{
+		Name:   "core-op",
+		Median: 120 * time.Millisecond,
+		P95:    144 * time.Millisecond,
+		Passed: true,
+	}
+	cmp, err := CompareBaseline(okRes, base, 0.25)
+	if err != nil {
+		t.Fatalf("CompareBaseline failed: %v", err)
+	}
+	if !cmp.Passed || cmp.MedianRegressed || cmp.P95Regressed {
+		t.Fatalf("expected within-tolerance result to pass, got %+v", cmp)
+	}
+
+	// Median regression (+30% > 25%) -> FAIL.
+	medSlow := BenchmarkResult{
+		Name:   "core-op",
+		Median: 130 * time.Millisecond,
+		P95:    135 * time.Millisecond,
+		Passed: true,
+	}
+	cmp, err = CompareBaseline(medSlow, base, 0.25)
+	if err != nil {
+		t.Fatalf("CompareBaseline failed: %v", err)
+	}
+	if cmp.Passed || !cmp.MedianRegressed {
+		t.Fatalf("expected median regression failure, got %+v", cmp)
+	}
+
+	// P95 regression (+40% > 25%) while median stays flat -> FAIL.
+	p95Slow := BenchmarkResult{
+		Name:   "core-op",
+		Median: 100 * time.Millisecond,
+		P95:    168 * time.Millisecond,
+		Passed: true,
+	}
+	cmp, err = CompareBaseline(p95Slow, base, 0.25)
+	if err != nil {
+		t.Fatalf("CompareBaseline failed: %v", err)
+	}
+	if cmp.Passed || cmp.MedianRegressed || !cmp.P95Regressed {
+		t.Fatalf("expected p95 regression failure, got %+v", cmp)
+	}
+
+	// Invalid baseline / negative ratio -> explicit error.
+	if _, err := CompareBaseline(okRes, BaselineSpec{Name: "bad", Median: 0}, 0.25); err == nil {
+		t.Fatal("expected error for zero baseline median")
+	}
+	if _, err := CompareBaseline(okRes, base, -0.1); err == nil {
+		t.Fatal("expected error for negative maxRegressionRatio")
+	}
+
+	// SaveBaseline & LoadBaseline round-trip.
+	path := filepath.Join(t.TempDir(), "baseline.json")
+	if err := SaveBaseline(path, base); err != nil {
+		t.Fatalf("SaveBaseline failed: %v", err)
+	}
+	loaded, err := LoadBaseline(path)
+	if err != nil {
+		t.Fatalf("LoadBaseline failed: %v", err)
+	}
+	if loaded != base {
+		t.Fatalf("baseline round-trip mismatch: got=%+v want=%+v", loaded, base)
+	}
+}

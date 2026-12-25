@@ -76,6 +76,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 func auditRepo(absRoot string) []toolutil.Finding {
 	var all []toolutil.Finding
 	all = append(all, checkASTAndIsolation(absRoot)...)
+	all = append(all, checkAntiPatterns(absRoot)...)
 	all = append(all, checkConfigsAndCI(absRoot)...)
 	all = append(all, checkMultiStackLintConfigs(absRoot)...)
 	all = append(all, checkTemplateManifest(absRoot)...)

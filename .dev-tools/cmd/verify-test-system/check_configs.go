@@ -617,10 +617,7 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 		return findings
 	}
 	for _, e := range entries {
-		if e.IsDir() || e.Name() == "doc-check.yml" || (!strings.HasSuffix(e.Name(), ".yml") && !strings.HasSuffix(e.Name(), ".yaml")) {
-			continue
-		}
-		if strings.HasPrefix(e.Name(), "release") {
+		if e.IsDir() || (!strings.HasSuffix(e.Name(), ".yml") && !strings.HasSuffix(e.Name(), ".yaml")) {
 			continue
 		}
 		rel := ".github/workflows/" + e.Name()
@@ -629,6 +626,10 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 			continue
 		}
 		txt := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		findings = append(findings, checkWorkflowConcurrencyGroup(rel, txt)...)
+		if e.Name() == "doc-check.yml" || strings.HasPrefix(e.Name(), "release") {
+			continue
+		}
 		findings = append(findings, checkHeavyWorkflowEvents(rel, txt)...)
 		if strings.Contains(txt, "actions/checkout") && (e.Name() == "ci.yml" || strings.Contains(txt, "gitleaks") || strings.Contains(txt, "edm")) && !strings.Contains(txt, "fetch-depth: 0") {
 			findings = append(findings, toolutil.Finding{
@@ -640,6 +641,86 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 		}
 	}
 	return findings
+}
+
+func checkWorkflowConcurrencyGroup(rel, txt string) []toolutil.Finding {
+	if !workflowTriggersEvent(txt, "push") || !workflowTriggersEvent(txt, "pull_request") {
+		return nil
+	}
+	groupVal, cancelInProgress, lineNo := parseTopLevelConcurrency(txt)
+	if !cancelInProgress || strings.Contains(groupVal, "github.event_name") {
+		return nil
+	}
+	return []toolutil.Finding{{
+		RuleID:  "CI-01",
+		File:    rel,
+		Line:    lineNo,
+		Message: "同时监听 push 与 pull_request 且启用 cancel-in-progress: true 时，concurrency.group 未区分 github.event_name，会导致 push 与 PR 互取消",
+		FixHint: "将 group 改为 ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}",
+	}}
+}
+
+func workflowTriggersEvent(txt, eventName string) bool {
+	if extractTopOnEventBlock(txt, eventName) != "" {
+		return true
+	}
+	for _, line := range strings.Split(txt, "\n") {
+		clean := stripYAMLComment(line)
+		if !strings.HasPrefix(clean, "on:") {
+			continue
+		}
+		rest := strings.TrimSpace(strings.TrimPrefix(clean, "on:"))
+		if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
+			for _, item := range strings.Split(strings.Trim(rest, "[]"), ",") {
+				if unquoteYAML(item) == eventName {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func parseTopLevelConcurrency(txt string) (groupVal string, cancelInProgress bool, lineNo int) {
+	inConc := false
+	concLine := 0
+	groupLine := 0
+	for idx, line := range strings.Split(txt, "\n") {
+		clean := stripYAMLComment(line)
+		if clean == "" {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if indent == 0 {
+			if clean == "concurrency:" {
+				inConc = true
+				concLine = idx + 1
+				continue
+			}
+			if inConc {
+				break
+			}
+			continue
+		}
+		if !inConc {
+			continue
+		}
+		k, v, ok := strings.Cut(clean, ":")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(k) {
+		case "group":
+			groupVal = unquoteYAML(v)
+			groupLine = idx + 1
+		case "cancel-in-progress":
+			cancelInProgress = strings.EqualFold(unquoteYAML(v), "true")
+		}
+	}
+	if groupLine > 0 {
+		return groupVal, cancelInProgress, groupLine
+	}
+	return groupVal, cancelInProgress, concLine
 }
 
 func checkHeavyWorkflowEvents(rel, txt string) []toolutil.Finding {

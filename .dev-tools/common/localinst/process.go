@@ -127,6 +127,16 @@ func (m *ManagedProcess) Output() string {
 	return m.output.String()
 }
 
+// OutputTruncated reports whether captured child output exceeded MaxOutputBytes.
+func (m *ManagedProcess) OutputTruncated() bool {
+	return m.output.Truncated()
+}
+
+// OutputTotalBytes returns total stdout+stderr bytes observed from the child before truncation.
+func (m *ManagedProcess) OutputTotalBytes() int64 {
+	return m.output.TotalBytes()
+}
+
 // PID returns the root child PID (or 0 if unavailable).
 func (m *ManagedProcess) PID() int {
 	if m.cmd == nil || m.cmd.Process == nil {
