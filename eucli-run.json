@@ -1,0 +1,25 @@
+{
+  "$comment": "仓库统一动作清单（eucli-run.json）：地基动作 + 底层独立原子（atom-*）+ 跨平台纯 Go 薄封装（verify-*）；重型验证默认经 ci-route 路由云端 CI 并保留 *-local 本机兜底。",
+  "actions": {
+    "doc-check": "edm check --mode source --strict .",
+    "secret-scan": "gitleaks dir --config .gitleaks.toml --redact .",
+    "atom-static-lint": "go -C .dev-tools run ./cmd/verify-static-lint --root ..",
+    "atom-secret-scan": "go -C .dev-tools run ./cmd/verify-secret-scan --root .. --mode all",
+    "atom-doc-check": "go -C .dev-tools run ./cmd/verify-doc-check --root ..",
+    "atom-test-system": "go -C .dev-tools run ./cmd/verify-test-system --root ..",
+    "atom-test-devtools": "go -C .dev-tools test -count=1 ./...",
+    "atom-verify-isolation": "go -C .dev-tools run ./cmd/verify-isolation --root ..",
+    "atom-verify-testdata": "go -C .dev-tools run ./cmd/verify-testdata --root ..",
+    "atom-verify-repro-build": "go -C .dev-tools run ./cmd/verify-repro-build --root ..",
+    "testdata-list": "go -C .dev-tools run ./cmd/eucli-testdata list",
+    "verify-static": "go -C .dev-tools run ./cmd/run-actions --root .. atom-static-lint atom-secret-scan atom-doc-check atom-test-system",
+    "verify-unit": "go -C .dev-tools run ./cmd/run-actions --root .. atom-test-devtools",
+    "verify-fast": "go -C .dev-tools run ./cmd/run-actions --root .. verify-static verify-unit",
+    "verify-instances": "go -C .dev-tools run ./cmd/ci-route --root .. --action verify-instances --local-action verify-instances-local",
+    "verify-instances-local": "go -C .dev-tools run ./cmd/run-actions --root .. atom-verify-isolation atom-verify-testdata atom-verify-repro-build",
+    "verify-all": "go -C .dev-tools run ./cmd/ci-route --root .. --action verify-all --local-action verify-all-local",
+    "verify-all-local": "go -C .dev-tools run ./cmd/run-actions --root .. verify-static verify-unit verify-instances-local",
+    "ci-status": "gh run list --limit 5",
+    "ci-watch": "gh run watch --interval 30 --exit-status"
+  }
+}
