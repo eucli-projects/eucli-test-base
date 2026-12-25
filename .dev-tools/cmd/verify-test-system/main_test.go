@@ -181,6 +181,15 @@ func TestNegativeProofEveryMetaRule(t *testing.T) {
 		{"LINT-08", func(t *testing.T, r string) {
 			writeFile(t, r, ".dev-tools/cmd/verify-notest/main.go", "package main\nfunc main() {}\n")
 		}},
+		{"LINT-09", func(t *testing.T, r string) {
+			writeFile(t, r, "Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\n")
+		}},
+		{"LINT-10", func(t *testing.T, r string) {
+			writeFile(t, r, "tsconfig.json", `{"compilerOptions":{"strict":false}}`)
+		}},
+		{"LINT-11", func(t *testing.T, r string) {
+			writeFile(t, r, "pyproject.toml", "[tool.ruff.lint]\nignore = [\"ALL\"]\n")
+		}},
 		{"TIME-01", func(t *testing.T, r string) {
 			writeFile(t, r, ".dev-tools/cmd/verify-doc-check/badtime.go", "package main\nimport (\"context\"; \"time\")\nfunc f() { _, c := context.WithTimeout(context.Background(), 30*time.Second); c() }\n")
 		}},
