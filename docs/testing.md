@@ -25,7 +25,7 @@
 `verify-test-system` 将测试与治理体系本身的硬性规范直接固化为确定性检查，覆盖五大维度：
 
 - **导入与目录隔离**：产品源码禁引 `.dev-tools/`、同级工具禁互引、`.dev-tools/` 禁引宿主 `internal/`、`run-actions` 禁直引验证原子包、`verify-*` 须为独立可执行入口；
-- **配置与门禁基线**：`.golangci.yml` v2 全量 14 项基线规则 + `forbidigo`（禁裸 `time.Sleep`）+ `depguard` + 测试豁免红线；`.gitleaks.toml` 官方规则继承、注释白名单与严禁整目录排除测试；`.gitattributes` 跨平台换行与指纹目录锁；
+- **配置与门禁基线**：`.golangci.yml` v2 全量 14 项基线规则 + `forbidigo`（禁裸 `time.Sleep`）+ `depguard` + 测试豁免红线；`.gitleaks.toml` 官方规则继承、注释白名单与严禁整目录排除测试；`.gitattributes` 跨平台换行与指纹目录锁；`eucli-templates.json` 模板版本印记与严格三段式语义化版本（模板仓同步校验 `CHANGELOG.md` 标题与 `version.json` 一致性）；
 - **原子与负向反证存在性**：每颗 `verify-*` 必带 `*_test.go`，文档体检与密钥扫描原子强制带隔离临时目录负向反证与 `--redact` 脱敏，`eucli-run.json` 含标准分层与 `ci-route` 路由；
 - **文档健康与轻重 CI 分离**：零空壳目录、根 `README.md` 严格一跳直达、命名与相对路径纪律、零越界引用、零 AI 污染文件、文档门禁全历史检出与重型 CI 忽略纯 `.md` 改动；
 - **洁净度与确定性**：零宿主机绝对路径硬编码、零已提交数据库/大体积二进制测试夹具、造数确定性原子禁裸时钟与网络、`.dev-tools/` 禁裸魔法数超时、零无理由 `//nolint` 与 `gitleaks:allow`。

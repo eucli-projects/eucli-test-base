@@ -44,6 +44,7 @@ func seedValidMiniRepo(t *testing.T) string {
 	write(".dev-tools/go.mod", "module sampleapp-devtools\n\ngo 1.24\n")
 	write(".dev-tools/.golangci.yml", validGolangciYAML())
 	write("eucli-run.json", `{"actions":{"verify-static":"a","verify-unit":"b","verify-fast":"c","verify-all":"ci-route","verify-all-local":"d"}}`)
+	write("eucli-templates.json", `{"schemaVersion":1,"templates":{"eucli-repo-base":"0.1.0","eucli-test-base":"0.1.0"}}`)
 	write(".github/workflows/doc-check.yml", "name: Doc\non:\n  push:\njobs:\n  doc:\n    uses: org/repo/.github/workflows/reusable-doc-check.yml@main\n")
 	write(".github/workflows/ci.yml", "name: CI\non:\n  push:\n    paths-ignore:\n      - '**/*.md'\njobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n")
 	write("README.md", "# Sample\n- [Docs](docs/README.md)\n- [Dev](.dev-tools/README.md)\n- [Common](.dev-tools/common/README.md)\n- [Run](.dev-tools/cmd/run-actions/README.md)\n- [DocCheck](.dev-tools/cmd/verify-doc-check/README.md)\n- [Sec](.dev-tools/cmd/verify-secret-scan/README.md)\n")
@@ -245,6 +246,9 @@ func TestNegativeProofEveryMetaRule(t *testing.T) {
 		}},
 		{"ACT-01", func(t *testing.T, r string) {
 			writeFile(t, r, "eucli-run.json", `{"actions":{"verify-static":"a"}}`)
+		}},
+		{"TPL-01", func(t *testing.T, r string) {
+			writeFile(t, r, "eucli-templates.json", `{"schemaVersion":1,"templates":{"eucli-repo-base":"v0.1.0"}}`)
 		}},
 	}
 

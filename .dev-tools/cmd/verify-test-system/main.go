@@ -77,6 +77,7 @@ func auditRepo(absRoot string) []toolutil.Finding {
 	var all []toolutil.Finding
 	all = append(all, checkASTAndIsolation(absRoot)...)
 	all = append(all, checkConfigsAndCI(absRoot)...)
+	all = append(all, checkTemplateManifest(absRoot)...)
 	all = append(all, checkAtomsAndNegativeProofs(absRoot)...)
 	all = append(all, checkDocsAndHygiene(absRoot)...)
 	return all
