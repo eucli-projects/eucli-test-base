@@ -2,6 +2,12 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.4.0] - 2026-12-25
+
+- 在 `common/toolutil` 新增纯标准库可复用占位执行辅助 `PlaceholderSpec` / `RunPlaceholder`（支持人类三行提示、`--json` 结构化输出、`--help` 及非法配置/参数快速失败）。
+- 新增 7 颗按仓定制的可运行占位验证入口（`verify-functional`、`verify-service-auth`、`verify-data-migration`、`verify-extension-install`、`verify-subprocess-safety`、`verify-security-policy`、`verify-frontend-governance`），运行即输出适用条件、补全方向与不适用时的丢弃指引。
+- 在 `eucli-run.json` 注册 7 项 `atom-verify-*` 动作与聚合动作 `verify-placeholders` 并接入 `verify-instances-local`（联动 `verify-all-local` 与云端 CI），同步补齐根 `README.md` 一跳索引与接入文档说明。
+
 ## [0.3.0] - 2026-12-25
 
 - 新增跨语言性能基准与基线回归验收原子 `verify-benchmark`（注册为 `atom-verify-benchmark` 并接入 `verify-instances-local`），同步在 `common/localinst` 扩展 `BaselineSpec` / `CompareBaseline` / `LoadBaseline` / `SaveBaseline`，支持预热多轮中位数/P95 绝对阈值与基线 JSON 回归退化双重门禁。

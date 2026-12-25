@@ -21,6 +21,20 @@
 | [cmd/verify-repro-build/](cmd/verify-repro-build/README.md) | 双目录独立缓存逐字节 SHA-256 可复现构建验收原子 | 校验构建参数可复现性与工作区零污染时 |
 | [cmd/verify-benchmark/](cmd/verify-benchmark/README.md) | 预热多轮中位数/P95 与基线回归性能验收原子 | 验证绝对耗时上限或防止性能静默退化时 |
 
+## 按仓定制占位入口
+
+以下 7 颗入口默认未实现，通过 `verify-placeholders` 接入 `verify-instances-local`；运行即打印适用条件、补全方向与丢弃说明（均支持 `--json`）：
+
+| 占位入口 | 对应场景 |
+| --- | --- |
+| [cmd/verify-functional/](cmd/verify-functional/README.md) | 功能正确性验证 |
+| [cmd/verify-service-auth/](cmd/verify-service-auth/README.md) | 服务启动与鉴权访问隔离 |
+| [cmd/verify-data-migration/](cmd/verify-data-migration/README.md) | 数据迁移与故障恢复安全 |
+| [cmd/verify-extension-install/](cmd/verify-extension-install/README.md) | 扩展安装、更新与破包拦截 |
+| [cmd/verify-subprocess-safety/](cmd/verify-subprocess-safety/README.md) | 子进程限流与进程树安全终止 |
+| [cmd/verify-security-policy/](cmd/verify-security-policy/README.md) | 安全策略判定验证 |
+| [cmd/verify-frontend-governance/](cmd/verify-frontend-governance/README.md) | 前端与客户端代码治理及状态刷新校验 |
+
 ## 自测
 
 ```text

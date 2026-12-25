@@ -44,3 +44,15 @@
 | [测试数据端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验 `eucli-testdata` 全生命周期与确定性指纹契约 | 逐字节确定性、防重追加、非法/受保护目录拒绝、安全回收与源码树零污染 |
 | [可复现构建验收 (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | 双独立临时目录与独立缓存下核验产物逐字节一致 | Go 静态可复现编译、通用命令文件与 `.zip`/`.tar.gz` 归档逐项差异定位及工作区零污染 |
 | [性能基准验收 (`verify-benchmark`)](.dev-tools/cmd/verify-benchmark/README.md) | 预热加多轮采样的中位数/P95 性能门禁原子 | 内置自基准与外部命令基准、绝对阈值与基线 JSON 回归退化双重门禁 |
+
+### 四、按仓定制占位入口（运行即提示补全或删除）
+
+| 占位入口 | 对应场景 | 处理方式 |
+| --- | --- | --- |
+| [功能正确性 (`verify-functional`)](.dev-tools/cmd/verify-functional/README.md) | 业务逻辑契约、异常分支、历史回归与属性/模糊测试 | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [服务启动与鉴权 (`verify-service-auth`)](.dev-tools/cmd/verify-service-auth/README.md) | 常驻服务端或本地 HTTP/IPC 冷启动与鉴权隔离 | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [数据迁移与恢复 (`verify-data-migration`)](.dev-tools/cmd/verify-data-migration/README.md) | 正式阶段本地持久化跨版本升级、回滚与局部损坏防护 | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [扩展安装与破包拦截 (`verify-extension-install`)](.dev-tools/cmd/verify-extension-install/README.md) | 插件或工具包动态安装、更新、防覆盖与破包拒装 | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [子进程安全与进程树 (`verify-subprocess-safety`)](.dev-tools/cmd/verify-subprocess-safety/README.md) | 业务派生外部子进程的限流、防洪与整棵进程树清理 | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [安全策略判定 (`verify-security-policy`)](.dev-tools/cmd/verify-security-policy/README.md) | 命令安全分析、路径穿越守卫、输入清洗与权限过滤 | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [前端治理与状态刷新 (`verify-frontend-governance`)](.dev-tools/cmd/verify-frontend-governance/README.md) | React/前端 UI 或桌面宿主+渲染双层治理与刷新防回归 | 运行查看指引；适用时就地替换，不适用直接删除 |
