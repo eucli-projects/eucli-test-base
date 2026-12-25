@@ -235,6 +235,22 @@ export function load(url: string) {
 `)
 		assertHitsRule(t, root, "AP-01")
 	})
+
+	t.Run("TSX closing tag does not mask same-line AbortSignal.timeout literal", func(t *testing.T) {
+		root := seedValidMiniRepo(t)
+		write(t, root, "tsconfig.json", `{"compilerOptions":{"strict":true}}`)
+		write(t, root, "src/view.tsx", `export function run(u: string) { const a = <span>hi</span>; return fetch(u, { signal: AbortSignal.timeout(5000) }); }
+`)
+		assertHitsRule(t, root, "AP-01")
+	})
+
+	t.Run("TSX inline JSX component with multiple closing tags does not mask AbortSignal.timeout literal", func(t *testing.T) {
+		root := seedValidMiniRepo(t)
+		write(t, root, "tsconfig.json", `{"compilerOptions":{"strict":true}}`)
+		write(t, root, "src/button.tsx", `export const C = (u: string) => <div><span>hi</span><button onClick={() => fetch(u, { signal: AbortSignal.timeout(5000) })}>go</button></div>;
+`)
+		assertHitsRule(t, root, "AP-01")
+	})
 }
 
 func TestCI01ConcurrencyGroupEventDistinction(t *testing.T) {
@@ -361,6 +377,17 @@ jobs:
 on:
   - push
   - pull_request
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  doc:
+    uses: org/repo/.github/workflows/reusable-doc-check.yml@main
+`,
+			"zero-indent-block-sequence-on": `name: Doc
+on:
+- push
+- pull_request
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true

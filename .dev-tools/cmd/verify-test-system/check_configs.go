@@ -669,7 +669,7 @@ func workflowTriggersEvent(txt, eventName string) bool {
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
-		if indent == 0 {
+		if indent == 0 && (!inOn || !strings.HasPrefix(clean, "-")) {
 			isOn, rest := parseTopLevelOnLine(clean)
 			if !isOn {
 				if inOn {

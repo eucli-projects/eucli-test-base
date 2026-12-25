@@ -327,7 +327,7 @@ func canStartJSRegex(b []byte, slashPos int) bool {
 		return true
 	}
 	switch b[i] {
-	case '=', '(', ',', ':', ';', '!', '&', '|', '?', '{', '[', '+', '-', '*', '%', '^', '~', '<', '>':
+	case '=', '(', ',', ':', ';', '!', '&', '|', '?', '{', '[', '+', '-', '*', '%', '^', '~':
 		return true
 	}
 	return endsWithJSKeyword(b, i)
@@ -351,16 +351,14 @@ func isJSIdentChar(ch byte) bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '$'
 }
 
-func blankJSRegexLiteral(b []byte, start int) int {
+func findJSRegexLiteralEnd(b []byte, start int) int {
 	inClass := false
 	for i := start + 1; i < len(b); i++ {
 		ch := b[i]
 		if ch == '\n' {
-			return i
+			return -1
 		}
 		if ch == '\\' && i+1 < len(b) && b[i+1] != '\n' {
-			b[i] = ' '
-			b[i+1] = ' '
 			i++
 			continue
 		}
@@ -369,13 +367,21 @@ func blankJSRegexLiteral(b []byte, start int) int {
 		} else if ch == ']' {
 			inClass = false
 		} else if ch == '/' && !inClass {
-			b[start] = ' '
-			b[i] = ' '
 			return i
 		}
+	}
+	return -1
+}
+
+func blankJSRegexLiteral(b []byte, start int) int {
+	end := findJSRegexLiteralEnd(b, start)
+	if end < 0 {
+		return start
+	}
+	for i := start; i <= end; i++ {
 		b[i] = ' '
 	}
-	return len(b) - 1
+	return end
 }
 
 // blankJSQuotedString blanks '...' or "..." content, stopping at unescaped newline
