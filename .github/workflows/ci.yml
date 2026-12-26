@@ -5,10 +5,6 @@ on:
   push:
     branches:
       - main
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'ci/**'
     paths-ignore:
       - '**/*.md'
   pull_request:
