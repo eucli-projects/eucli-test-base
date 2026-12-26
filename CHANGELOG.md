@@ -2,6 +2,12 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.5.0] - 2026-12-26
+
+- `verify-test-system` 新增无技术栈预设的跨语言单文件行数上限门禁 `SIZE-01`（生产代码上限 `1000` 行、测试代码上限 `1500` 行，自动跳过自动生成文件、二进制资产、非代码文档/数据/锁文件与构建缓存目录），并按职责拆分本仓 `check_configs.go` / `check_workflows.go`。
+- `verify-test-system` 新增 `CI-02` 门禁，拦截同时监听 `push` 与 `pull_request` 时 `push.branches` 包含功能分支或未限定受保护主干导致的重复触发；本仓 `.github/workflows/{ci.yml,doc-check.yml}` 同步收敛为仅主干 `push` + `pull_request` 触发。
+- 新增无技术栈预设的可运行占位入口 `verify-build-cache`（注册为 `atom-verify-build-cache` 并接入 `verify-placeholders`），引导下游按本仓实际技术栈核对云端构建缓存配置与同仓互通；清理 `verify-data-migration` 中退役的阶段措辞。
+
 ## [0.4.0] - 2026-12-25
 
 - 在 `common/toolutil` 新增纯标准库可复用占位执行辅助 `PlaceholderSpec` / `RunPlaceholder`（支持人类三行提示、`--json` 结构化输出、`--help` 及非法配置/参数快速失败）。
