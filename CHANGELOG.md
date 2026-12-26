@@ -2,6 +2,12 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.7.0] - 2026-12-26
+
+- 升级 `common/toolutil/placeholder.go` 通用可运行引导机制（100% 向后兼容）：为 `PlaceholderSpec` / `PlaceholderReport` 新增可选 `Checklist` 编号核查清单；新增「通用基线 + 高信息量模板提示」公共原语 `BaselineNoticeSpec` / `BaselineNoticeReport` / `NormalizeBaselineNoticeSpec` / `NewBaselineNoticeReport` / `PrintBaselineNotice`。
+- 新增跨栈单一事实源通用基线验证原子 `verify-ssot`（注册为 `atom-verify-ssot` 并接入 `verify-static`）：零预设跳过不存在文件，严格解析现存根清单版本号并拦截畸形清单与版本漂移，通过后打印五类单一事实源按仓核查方向（支持 `--json`）。
+- 为 `verify-build-cache`、`verify-path-centralization`、`verify-visual-tokens` 三颗占位入口补充 3 项高信息量结构化 `Checklist`，其余 7 颗具体占位保持精简；同步更新根 `README.md`、`.dev-tools/README.md`、`.dev-tools/common/README.md` 与 `docs/testing.md`。
+
 ## [0.6.0] - 2026-12-26
 
 - 新增两颗无技术栈预设的去硬编码可运行占位入口：`verify-path-centralization`（路径与文件名函数化归口，注册为 `atom-verify-path-centralization`）与 `verify-visual-tokens`（视觉色号与间距设计令牌化，注册为 `atom-verify-visual-tokens`），统一接入 `verify-placeholders` 与 `verify-instances-local` 并补齐根 `README.md` 与 `.dev-tools/README.md` 一跳索引。
