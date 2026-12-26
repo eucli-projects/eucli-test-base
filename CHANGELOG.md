@@ -2,6 +2,13 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.8.0] - 2026-12-26
+
+- 将原先内嵌在 `verify-test-system` 中的两类技术栈有界静态检查拆离为两颗平级「通用基线 + 高信息量模板提示」独立原子（与 `verify-ssot` 同构，接入 `verify-static` 并消除未知技术栈静默跳过盲区）：
+  - 新增 `verify-lint-baseline`（`atom-verify-lint-baseline`）：递归发现全仓 Rust（`Cargo.toml`，含多成员 Cargo workspace 继承防重复误报）、TypeScript（`tsconfig.json` 与对应 ESLint 配置）与 Python（`pyproject.toml`）严格 Lint 基线（`LINT-09`/`LINT-10`/`LINT-11`），修复原先仅查仓根的盲区，通过后输出按仓定制核查方向（支持 `--json`）。
+  - 新增 `verify-timeout-baseline`（`atom-verify-timeout-baseline`）：移除根 `tsconfig.json` 前置门闩，全仓扫描非测试 Go 与 JS/TS 源码（含独立 `.mjs`/`.js`）中的一刀切硬编码超时字面量（`AP-01`），通过后输出跨语言超时拦截与活性管理核查方向（支持 `--json`）。
+- 沉淀跨原子共享的源码扫描、目录过滤、路径解析与诊断排序原语至 `common/toolutil`；`verify-test-system` 回归纯技术栈无关的测试与治理体系元自检。
+
 ## [0.7.0] - 2026-12-26
 
 - 升级 `common/toolutil/placeholder.go` 通用可运行引导机制（100% 向后兼容）：为 `PlaceholderSpec` / `PlaceholderReport` 新增可选 `Checklist` 编号核查清单；新增「通用基线 + 高信息量模板提示」公共原语 `BaselineNoticeSpec` / `BaselineNoticeReport` / `NormalizeBaselineNoticeSpec` / `NewBaselineNoticeReport` / `PrintBaselineNotice`。

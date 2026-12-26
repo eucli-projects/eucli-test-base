@@ -7,7 +7,7 @@
 ## 分层逻辑架构
 
 1. **零污染支撑层（`.dev-tools/common/`）**：提供自隔离会话、按环境变量拆分的哨兵主目录、多端口同时预占、跨平台整棵进程树终止（含孙进程回收）、受控输出截断与行级限流、活动看门狗超时、工作区与禁止目录前后快照比对、预热多轮与基线回归性能辅助，以及可插拔测试数据生成引擎。
-2. **单主题原子层（`.dev-tools/cmd/verify-*`）**：每颗验证原子都是独立的 `package main`，支持单独直调并自带隔离临时目录的负向反证单测；涵盖文档体检、密钥扫描、静态 Lint、单一事实源基线（`verify-ssot`）、测试体系元自检、隔离探针、造数验收、可复现构建与性能基准；同级原子禁止互相导入，公共能力全部收口在 `common/`。其中针对因仓/因技术栈而异的主题，底座提供两档可运行引导形态：可抽出零误报基础检查的主题（如 `verify-ssot`）采用「通用基线 + 高信息量模板提示」，先拦截真问题并在通过后输出定制清单；纯业务/栈相关主题提供按仓定制占位入口（经 `verify-placeholders` 接入 `verify-instances-local`），输出适用条件、核查方向与丢弃指引并退出 0，方便下游就地定制摘牌或直接删除。
+2. **单主题原子层（`.dev-tools/cmd/verify-*`）**：每颗验证原子都是独立的 `package main`，支持单独直调并自带隔离临时目录的负向反证单测；涵盖文档体检、密钥扫描、静态 Lint、三颗「通用基线 + 高信息量模板提示」原子（`verify-ssot`、`verify-lint-baseline`、`verify-timeout-baseline`）、测试体系元自检、隔离探针、造数验收、可复现构建与性能基准；同级原子禁止互相导入，公共能力全部收口在 `common/`。其中针对因仓/因技术栈而异的主题，底座提供两档可运行引导形态：可抽出零误报基础检查的主题（如 `verify-ssot`、`verify-lint-baseline`、`verify-timeout-baseline`）采用「通用基线 + 高信息量模板提示」，先拦截真问题并在通过后输出定制清单；纯业务/栈相关主题提供按仓定制占位入口（经 `verify-placeholders` 接入 `verify-instances-local`），输出适用条件、核查方向与丢弃指引并退出 0，方便下游就地定制摘牌或直接删除。
 3. **薄壳编排与路由层（`eucli-run.json` + `run-actions` + `ci-route`）**：`run-actions` 跨平台串行调度动作并带循环调用栈保护；轻检（`verify-static` / `verify-unit` / `verify-fast`）本机秒跑，重检（`verify-instances` / `verify-all`）默认经 `ci-route` 路由至双平台云端 CI 并保留 `*-local` 离线兜底。
 
 ## 各语言插槽接入方式
@@ -25,10 +25,10 @@
 `verify-test-system` 将测试与治理体系本身的硬性规范直接固化为确定性检查，覆盖五大维度：
 
 - **导入与目录隔离**：产品源码禁引 `.dev-tools/`、`.dev-tools/` 及仓根 `tools/`/`plugins/` 同级子目录禁互引（放行自身与 `common/`/`shared/`）、`.dev-tools/` 禁引宿主 `internal/`、`run-actions` 禁直引验证原子包、`verify-*` 须为独立可执行入口；
-- **配置与门禁基线**：`.golangci.yml` v2 全量 14 项基线规则 + `forbidigo`（禁裸 `time.Sleep`）+ `depguard` + 测试豁免红线；按需激活的多栈 Lint 配置门禁（Rust `Cargo.toml` Clippy、TS `tsconfig.json` + ESLint、Python `pyproject.toml` Ruff）；`.gitleaks.toml` 官方规则继承、注释白名单与严禁整目录排除测试；`.gitattributes` 跨平台换行与指纹目录锁；`eucli-templates.json` 模板版本印记与严格三段式语义化版本（模板仓同步校验 `CHANGELOG.md` 标题与 `version.json` 一致性）；
+- **配置与门禁基线**：`.golangci.yml` v2 全量 14 项基线规则 + `forbidigo`（禁裸 `time.Sleep`）+ `depguard` + 测试豁免红线；`.gitleaks.toml` 官方规则继承、注释白名单与严禁整目录排除测试；`.gitattributes` 跨平台换行与指纹目录锁；`eucli-templates.json` 模板版本印记与严格三段式语义化版本（模板仓同步校验 `CHANGELOG.md` 标题与 `version.json` 一致性）；（多栈 Rust/TS/Python 严格 Lint 配置基线 `LINT-09/10/11` 由平级基线原子 `verify-lint-baseline` 负责递归扫描与定制引导）；
 - **原子与负向反证存在性**：每颗 `verify-*` 必带 `*_test.go`，文档体检与密钥扫描原子强制带隔离临时目录负向反证与 `--redact` 脱敏，`eucli-run.json` 含标准分层与 `ci-route` 路由；
-- **文档健康与轻重 CI 分离**：零空壳目录、根 `README.md` 严格一跳直达、命名与相对路径纪律、零越界引用、零 AI 污染文件、文档门禁全历史检出、重型 CI 忽略纯 `.md` 改动，以及 `CI-01` 并发组区分 `github.event_name`（防 `push` / `pull_request` 互取消）；
-- **洁净度、反模式与确定性**：零宿主机绝对路径硬编码、零已提交数据库/大体积二进制测试夹具、造数确定性原子禁裸时钟与网络、`.dev-tools/` 禁裸魔法数超时、`AP-01` 拦截 Go 与 TS/JS 一刀切硬编码超时字面量，以及零无理由 `//nolint` 与 `gitleaks:allow`。
+- **文档健康与轻重 CI 分离**：零空壳目录、根 `README.md` 严格一跳直达、命名与相对路径纪律、零越界引用、零 AI 污染文件、文档门禁全历史检出、重型 CI 忽略纯 `.md` 改动，以及 `CI-01` 并发组区分 `github.event_name`（防 `push` / `pull_request` 互取消）、`CI-02` 禁止功能分支双触发；
+- **洁净度、单文件上限与确定性**：零宿主机绝对路径硬编码、零已提交数据库/大体积二进制测试夹具、造数确定性原子禁裸时钟与网络、`.dev-tools/` 禁裸魔法数超时、跨语言单文件行数上限 `SIZE-01`，以及零无理由 `//nolint` 与 `gitleaks:allow`（跨栈一刀切硬编码超时 `AP-01` 由平级基线原子 `verify-timeout-baseline` 负责全仓扫描与定制引导）。
 
 ## 人工复核清单（非机械项）
 
