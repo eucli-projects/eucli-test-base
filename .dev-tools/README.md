@@ -23,7 +23,7 @@
 
 ## 按仓定制占位入口
 
-以下 7 颗入口默认未实现，通过 `verify-placeholders` 接入 `verify-instances-local`；运行即打印适用条件、补全方向与丢弃说明（均支持 `--json`）：
+以下 8 颗入口默认未实现，通过 `verify-placeholders` 接入 `verify-instances-local`；运行即打印适用条件、补全方向与丢弃说明（均支持 `--json`）：
 
 | 占位入口 | 对应场景 |
 | --- | --- |
@@ -34,6 +34,7 @@
 | [cmd/verify-subprocess-safety/](cmd/verify-subprocess-safety/README.md) | 子进程限流与进程树安全终止 |
 | [cmd/verify-security-policy/](cmd/verify-security-policy/README.md) | 安全策略判定验证 |
 | [cmd/verify-frontend-governance/](cmd/verify-frontend-governance/README.md) | 前端与客户端代码治理及状态刷新校验 |
+| [cmd/verify-build-cache/](cmd/verify-build-cache/README.md) | 云端构建缓存配置与同仓互通 |
 
 ## 自测
 
