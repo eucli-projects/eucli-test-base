@@ -2,6 +2,10 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.6.0] - 2026-12-26
+
+- 新增两颗无技术栈预设的去硬编码可运行占位入口：`verify-path-centralization`（路径与文件名函数化归口，注册为 `atom-verify-path-centralization`）与 `verify-visual-tokens`（视觉色号与间距设计令牌化，注册为 `atom-verify-visual-tokens`），统一接入 `verify-placeholders` 与 `verify-instances-local` 并补齐根 `README.md` 与 `.dev-tools/README.md` 一跳索引。
+
 ## [0.5.0] - 2026-12-26
 
 - `verify-test-system` 新增无技术栈预设的跨语言单文件行数上限门禁 `SIZE-01`（生产代码上限 `1000` 行、测试代码上限 `1500` 行，自动跳过自动生成文件、二进制资产、非代码文档/数据/锁文件与构建缓存目录），并按职责拆分本仓 `check_configs.go` / `check_workflows.go`。

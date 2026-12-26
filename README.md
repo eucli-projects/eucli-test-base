@@ -57,3 +57,5 @@
 | [安全策略判定 (`verify-security-policy`)](.dev-tools/cmd/verify-security-policy/README.md) | 命令安全分析、路径穿越守卫、输入清洗与权限过滤 | 运行查看指引；适用时就地替换，不适用直接删除 |
 | [前端治理与状态刷新 (`verify-frontend-governance`)](.dev-tools/cmd/verify-frontend-governance/README.md) | React/前端 UI 或桌面宿主+渲染双层治理与刷新防回归 | 运行查看指引；适用时就地替换，不适用直接删除 |
 | [云端构建缓存互通 (`verify-build-cache`)](.dev-tools/cmd/verify-build-cache/README.md) | 按本仓实际技术栈核对日常 CI 与发版流的依赖/编译缓存互通 | 运行查看指引；适用时就地落实，不适用直接删除 |
+| [路径与文件名函数化归口 (`verify-path-centralization`)](.dev-tools/cmd/verify-path-centralization/README.md) | 业务配置、数据、缓存、日志等路径与文件名收敛到入口函数派生（去硬拼接） | 运行查看指引；适用时就地替换，不适用直接删除 |
+| [视觉色号与间距设计令牌化 (`verify-visual-tokens`)](.dev-tools/cmd/verify-visual-tokens/README.md) | 图形界面、前端样式或主题系统中拦截裸写色号与固定间距字面量（去硬编码） | 运行查看指引；适用时就地替换，纯后端/CLI 仓直接删除 |
