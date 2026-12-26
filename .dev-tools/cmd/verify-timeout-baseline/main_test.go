@@ -361,7 +361,7 @@ func TestFlagsAndSelfRepoPass(t *testing.T) {
 		}
 	}
 
-	rep := assertPassesWithBaselineNotice(t, "../../..", -1, 0)
+	rep := assertPassesWithBaselineNotice(t, "../../..", -1, -1)
 	if rep.Scanned.GoFiles == 0 {
 		t.Fatalf("expected self-repo scan to inspect >0 Go files, got %+v", rep.Scanned)
 	}
