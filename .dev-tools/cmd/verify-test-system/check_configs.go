@@ -616,6 +616,7 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 	if err != nil {
 		return findings
 	}
+	findings = append(findings, checkWorkflowCacheParity(wfDir)...)
 	for _, e := range entries {
 		if e.IsDir() || (!strings.HasSuffix(e.Name(), ".yml") && !strings.HasSuffix(e.Name(), ".yaml")) {
 			continue
