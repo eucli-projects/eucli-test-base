@@ -24,6 +24,7 @@ type goSetupStep struct {
 
 type nodeSetupStep struct {
 	cache string
+	job   string
 	line  int
 }
 
@@ -33,7 +34,7 @@ type workflowCacheSummary struct {
 	rustCaches      []rustCacheStep
 	goSetups        []goSetupStep
 	nodeSetups      []nodeSetupStep
-	runsNodeInstall bool
+	nodeInstallJobs map[string]bool
 }
 
 func checkWorkflowCacheParity(wfDir string) []toolutil.Finding {
@@ -72,59 +73,73 @@ func normalizeLF(s string) string {
 func parseWorkflowCacheSummary(rel, txt string) workflowCacheSummary {
 	sum := workflowCacheSummary{
 		rel:             rel,
-		runsNodeInstall: hasNodePackageInstall(txt),
+		nodeInstallJobs: map[string]bool{},
 	}
 	lines := strings.Split(txt, "\n")
+	inJobs := false
+	currentJob := ""
 	for i := 0; i < len(lines); i++ {
 		clean := stripYAMLComment(lines[i])
 		if clean == "" {
 			continue
 		}
+		indent := len(lines[i]) - len(strings.TrimLeft(lines[i], " "))
+		if indent == 0 {
+			inJobs = clean == "jobs:"
+			currentJob = ""
+			continue
+		}
+		if inJobs && indent == 2 {
+			if k, _, ok := strings.Cut(clean, ":"); ok {
+				currentJob = unquoteYAML(k)
+			}
+			continue
+		}
+		if lineRunsNodeInstall(clean) {
+			sum.nodeInstallJobs[currentJob] = true
+		}
 		usesVal, ok := parseUsesDirective(clean)
 		if !ok {
 			continue
 		}
-		switch {
-		case strings.HasPrefix(usesVal, "dtolnay/rust-toolchain"),
-			strings.HasPrefix(usesVal, "actions-rust-lang/setup-rust-toolchain"):
-			sum.hasRustTool = true
-		case strings.HasPrefix(usesVal, "Swatinem/rust-cache"):
-			withMap := parseStepWithBlock(lines, i)
-			sum.rustCaches = append(sum.rustCaches, rustCacheStep{
-				workspaces: normalizeWorkspaces(withMap["workspaces"]),
-				sharedKey:  withMap["shared-key"],
-				key:        withMap["key"],
-				line:       i + 1,
-			})
-		case strings.HasPrefix(usesVal, "actions/setup-go"):
-			withMap := parseStepWithBlock(lines, i)
-			sum.goSetups = append(sum.goSetups, goSetupStep{
-				cacheDisabled: strings.EqualFold(withMap["cache"], "false"),
-				depPath:       withMap["cache-dependency-path"],
-				line:          i + 1,
-			})
-		case strings.HasPrefix(usesVal, "actions/setup-node"):
-			withMap := parseStepWithBlock(lines, i)
-			sum.nodeSetups = append(sum.nodeSetups, nodeSetupStep{
-				cache: withMap["cache"],
-				line:  i + 1,
-			})
-		}
+		collectActionCacheStep(&sum, lines, i, usesVal, currentJob)
 	}
 	return sum
 }
 
-func hasNodePackageInstall(txt string) bool {
-	for _, line := range strings.Split(txt, "\n") {
-		clean := strings.ToLower(stripYAMLComment(line))
-		if strings.Contains(clean, "pnpm") && strings.Contains(clean, "install") {
-			return true
-		}
-		if strings.Contains(clean, "npm ci") {
-			return true
-		}
+func collectActionCacheStep(sum *workflowCacheSummary, lines []string, idx int, usesVal, currentJob string) {
+	switch {
+	case strings.HasPrefix(usesVal, "dtolnay/rust-toolchain"),
+		strings.HasPrefix(usesVal, "actions-rust-lang/setup-rust-toolchain"):
+		sum.hasRustTool = true
+	case strings.HasPrefix(usesVal, "Swatinem/rust-cache"):
+		withMap := parseStepWithBlock(lines, idx)
+		sum.rustCaches = append(sum.rustCaches, rustCacheStep{
+			workspaces: normalizeWorkspaces(withMap["workspaces"]),
+			sharedKey:  withMap["shared-key"],
+			key:        withMap["key"],
+			line:       idx + 1,
+		})
+	case strings.HasPrefix(usesVal, "actions/setup-go"):
+		withMap := parseStepWithBlock(lines, idx)
+		sum.goSetups = append(sum.goSetups, goSetupStep{
+			cacheDisabled: strings.EqualFold(withMap["cache"], "false"),
+			depPath:       withMap["cache-dependency-path"],
+			line:          idx + 1,
+		})
+	case strings.HasPrefix(usesVal, "actions/setup-node"):
+		withMap := parseStepWithBlock(lines, idx)
+		sum.nodeSetups = append(sum.nodeSetups, nodeSetupStep{
+			cache: withMap["cache"],
+			job:   currentJob,
+			line:  idx + 1,
+		})
 	}
-	return false
+}
+
+func lineRunsNodeInstall(clean string) bool {
+	lower := strings.ToLower(clean)
+	return (strings.Contains(lower, "pnpm") && strings.Contains(lower, "install")) || strings.Contains(lower, "npm ci")
 }
 
 func parseUsesDirective(clean string) (string, bool) {
@@ -316,12 +331,12 @@ func compareGoCacheParity(ci, rel workflowCacheSummary) []toolutil.Finding {
 }
 
 func compareNodeCacheParity(ci, rel workflowCacheSummary) []toolutil.Finding {
-	if !ci.runsNodeInstall || !rel.runsNodeInstall {
+	if len(ci.nodeInstallJobs) == 0 || len(rel.nodeInstallJobs) == 0 {
 		return nil
 	}
 	var findings []toolutil.Finding
 	for _, n := range ci.nodeSetups {
-		if n.cache == "" {
+		if ci.nodeInstallJobs[n.job] && n.cache == "" {
 			findings = append(findings, toolutil.Finding{
 				RuleID:  "CI-03",
 				File:    ci.rel,
@@ -332,7 +347,7 @@ func compareNodeCacheParity(ci, rel workflowCacheSummary) []toolutil.Finding {
 		}
 	}
 	for _, n := range rel.nodeSetups {
-		if n.cache == "" {
+		if rel.nodeInstallJobs[n.job] && n.cache == "" {
 			findings = append(findings, toolutil.Finding{
 				RuleID:  "CI-03",
 				File:    rel.rel,

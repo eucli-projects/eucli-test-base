@@ -416,4 +416,53 @@ jobs:
 			t.Fatalf("expected 0 findings for distinct sub-workspace CLI release and script-only node, got: %+v", findings)
 		}
 	})
+
+	t.Run("passes/multi-job-ci-where-only-desktop-job-installs-pnpm", func(t *testing.T) {
+		root := seedValidMiniRepo(t)
+		write(t, root, ".github/workflows/doc-check.yml", validDocCheck)
+		write(t, root, ".github/workflows/ci.yml", `name: CI
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+jobs:
+  go-job:
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/check.mjs
+  desktop-job:
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm --dir desktop install --frozen-lockfile
+`)
+		write(t, root, ".github/workflows/release-app.yml", `name: Release App
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm --dir desktop install --frozen-lockfile
+`)
+		if findings := auditRepo(root); len(findings) > 0 {
+			t.Fatalf("expected 0 findings when script-only job omits node cache while desktop job enables it, got: %+v", findings)
+		}
+	})
 }
