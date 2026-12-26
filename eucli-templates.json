@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "self": {
     "name": "eucli-test-base",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "templates": {
     "eucli-repo-base": "0.1.0"
