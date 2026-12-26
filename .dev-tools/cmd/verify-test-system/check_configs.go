@@ -627,6 +627,7 @@ func checkCIWorkflows(absRoot string) []toolutil.Finding {
 		}
 		txt := strings.ReplaceAll(string(raw), "\r\n", "\n")
 		findings = append(findings, checkWorkflowConcurrencyGroup(rel, txt)...)
+		findings = append(findings, checkWorkflowDuplicateBranchTrigger(rel, txt)...)
 		if e.Name() == "doc-check.yml" || strings.HasPrefix(e.Name(), "release") {
 			continue
 		}
@@ -658,6 +659,141 @@ func checkWorkflowConcurrencyGroup(rel, txt string) []toolutil.Finding {
 		Message: "同时监听 push 与 pull_request 且启用 cancel-in-progress: true 时，concurrency.group 未区分 github.event_name，会导致 push 与 PR 互取消",
 		FixHint: "将 group 改为 ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}",
 	}}
+}
+
+func checkWorkflowDuplicateBranchTrigger(rel, txt string) []toolutil.Finding {
+	if !workflowTriggersEvent(txt, "push") || !workflowTriggersEvent(txt, "pull_request") {
+		return nil
+	}
+	block := extractTopOnEventBlock(txt, "push")
+	hasBranches, branches, hasTags := parsePushBranchFilters(block)
+	if !hasBranches && hasTags {
+		return nil
+	}
+	if !hasBranches || len(branches) == 0 {
+		return []toolutil.Finding{{
+			RuleID:  "CI-02",
+			File:    rel,
+			Message: "同时监听 push 与 pull_request 时，push 未限定受保护主分支（会导致功能分支每次更新 PR 重复触发两次流水线）",
+			FixHint: "将 push.branches 收敛为仅包含主干（如 main），功能分支统一交由 pull_request 触发",
+		}}
+	}
+	for _, b := range branches {
+		if !isConcreteProtectedBranch(b) {
+			return []toolutil.Finding{{
+				RuleID:  "CI-02",
+				File:    rel,
+				Message: "同时监听 push 与 pull_request 时，push.branches 包含功能分支或通配符 (" + b + ")，会导致 PR 更新重复触发两次流水线",
+				FixHint: "从 push.branches 中移除功能分支/通配符，仅保留主干分支（如 main），功能分支交由 pull_request 触发",
+			}}
+		}
+	}
+	return nil
+}
+
+func parsePushBranchFilters(pushBlock string) (hasBranches bool, branches []string, hasTags bool) {
+	if strings.TrimSpace(pushBlock) == "" {
+		return false, nil, false
+	}
+	lines := strings.Split(pushBlock, "\n")
+	if ok, hb, brs, ht := parseInlinePushMap(lines[0]); ok {
+		return hb, brs, ht
+	}
+	inBranches := false
+	for _, raw := range lines[1:] {
+		clean := strings.TrimSpace(raw)
+		if clean == "" {
+			continue
+		}
+		if strings.HasPrefix(clean, "-") {
+			if inBranches {
+				if item := unquoteYAML(strings.TrimPrefix(clean, "-")); item != "" {
+					branches = append(branches, item)
+				}
+			}
+			continue
+		}
+		inBranches = false
+		hb, brs, ht, openList := parsePushBlockKey(clean)
+		if hb {
+			hasBranches = true
+			branches = append(branches, brs...)
+			inBranches = openList
+		}
+		if ht {
+			hasTags = true
+		}
+	}
+	return hasBranches, branches, hasTags
+}
+
+func parseInlinePushMap(firstLine string) (matched, hasBranches bool, branches []string, hasTags bool) {
+	first := strings.TrimSpace(firstLine)
+	if !strings.HasPrefix(first, "push:") {
+		return false, false, nil, false
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(first, "push:"))
+	if !strings.HasPrefix(rest, "{") || !strings.HasSuffix(rest, "}") {
+		return false, false, nil, false
+	}
+	inner := strings.TrimSpace(rest[1 : len(rest)-1])
+	for _, pair := range splitTopLevelYAMLFlow(inner) {
+		hb, brs, ht, _ := parsePushBlockKey(pair)
+		if hb {
+			hasBranches = true
+			branches = append(branches, brs...)
+		}
+		if ht {
+			hasTags = true
+		}
+	}
+	return true, hasBranches, branches, hasTags
+}
+
+func parsePushBlockKey(clean string) (hasBranches bool, branches []string, hasTags, openBlockList bool) {
+	k, v, ok := strings.Cut(clean, ":")
+	if !ok {
+		return false, nil, false, false
+	}
+	switch unquoteYAML(k) {
+	case "branches":
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return true, nil, false, true
+		}
+		return true, parseYAMLFlowSequence(v), false, false
+	case "tags":
+		return false, nil, true, false
+	default:
+		return false, nil, false, false
+	}
+}
+
+func parseYAMLFlowSequence(raw string) []string {
+	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
+		inner := strings.TrimSpace(raw[1 : len(raw)-1])
+		if inner == "" {
+			return nil
+		}
+		var out []string
+		for _, item := range strings.Split(inner, ",") {
+			if v := unquoteYAML(item); v != "" {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	if v := unquoteYAML(raw); v != "" {
+		return []string{v}
+	}
+	return nil
+}
+
+func isConcreteProtectedBranch(branch string) bool {
+	if branch == "" {
+		return false
+	}
+	return !strings.ContainsAny(branch, "*?[!/@")
 }
 
 func workflowTriggersEvent(txt, eventName string) bool {
