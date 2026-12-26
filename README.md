@@ -40,7 +40,9 @@
 | [静态密钥扫描 (`verify-secret-scan`)](.dev-tools/cmd/verify-secret-scan/README.md) | 封装 `gitleaks` 执行工作区/暂存区/全量历史脱敏扫描 | `.gitleaks.toml` 官方规则继承校验与运行时合成陷阱负向反证 |
 | [静态代码检查 (`verify-static-lint`)](.dev-tools/cmd/verify-static-lint/README.md) | 统一执行 `gofmt`、`go vet` 与 `golangci-lint`（含配置核验与串行锁保护） | `.dev-tools` 及仓内 Go 模块的编译/类型/广义 Lint 规则门禁 |
 | [单一事实源基线 (`verify-ssot`)](.dev-tools/cmd/verify-ssot/README.md) | 通用基线 + 模板提示：自动核对现存根清单版本一致性并输出五类单一事实源按仓核查方向 | 多清单版本漂移/畸形清单拦截、按需跳过缺失清单与 `template_baseline` 定制引导 |
-| [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验仓库测试与治理体系自身是否遵守全部硬性规范 | 导入与同级隔离、原子独立性、多栈 Lint/密钥/Git/CI 并发与防重触发 (`CI-01`/`CI-02`)、硬编码超时反模式 (`AP-01`)、单文件行数上限 (`SIZE-01`)、文档树与洁净度 |
+| [多栈 Lint 配置基线 (`verify-lint-baseline`)](.dev-tools/cmd/verify-lint-baseline/README.md) | 通用基线 + 模板提示：递归扫描并核对现存 Rust/TS/Python 严格 Lint 配置基线（`LINT-09/10/11`）并输出多栈扩展清单 | 嵌套子项目与 Cargo workspace 继承覆盖、无对应栈自动跳过与 `template_baseline` 定制引导 |
+| [硬编码超时反模式基线 (`verify-timeout-baseline`)](.dev-tools/cmd/verify-timeout-baseline/README.md) | 通用基线 + 模板提示：无 `tsconfig.json` 前置地全仓扫描非测试 Go 与 JS/TS 裸写硬编码超时（`AP-01`）并输出定制清单 | Go `http.Client.Timeout` / `context.WithTimeout`、JS/TS `AbortSignal.timeout` 拦截与 `template_baseline` 定制引导 |
+| [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验仓库测试与治理体系自身是否遵守全部技术栈无关硬性规范 | 导入与同级隔离、原子独立性、`.golangci.yml`/密钥/Git/CI 并发与防重触发 (`CI-01`/`CI-02`)、单文件行数上限 (`SIZE-01`)、文档树与洁净度 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 以真实独立探针二进制验证多实例隔离与零污染契约 | 并发端口/数据隔离、锁与端口冲突拒绝、参数优先级、孙进程清零与零污染 |
 | [测试数据端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验 `eucli-testdata` 全生命周期与确定性指纹契约 | 逐字节确定性、防重追加、非法/受保护目录拒绝、安全回收与源码树零污染 |
 | [可复现构建验收 (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | 双独立临时目录与独立缓存下核验产物逐字节一致 | Go 静态可复现编译、通用命令文件与 `.zip`/`.tar.gz` 归档逐项差异定位及工作区零污染 |
