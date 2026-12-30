@@ -2,6 +2,14 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.9.0] - 2026-12-30
+
+- 为 `common/actionrunner` 与 `cmd/run-actions` 新增**有界并发调度能力**（`--parallel` / `--max-jobs <N>`，默认上限取 `min(GOMAXPROCS, 4)`，完全向后兼容默认串行模式）：
+  - 启动任何子进程前先全量预检动作存在性与调用栈环路；
+  - 并发模式下为每颗动作独立缓冲标准输出与错误输出并在完成时原子刷屏，杜绝多路日志交错污染；
+  - 任一动作返回非零退出码时立即取消共享上下文并终止全部兄弟子进程树，原样透传首个失败退出码并等待全部子进程彻底回收。
+- 在 `eucli-run.json` 中为纯只读静态门禁组（`verify-static`）与纯打印占位引导组（`verify-placeholders`）默认启用 `--parallel`；同时明确保留大阶段门闩（`verify-static -> verify-unit -> verify-instances-local`）、独占算力基准（`verify-benchmark`）与工作区零污染快照实机验证的串行边界，并在 `docs/testing.md` 与 `cmd/run-actions/README.md` 补充并行与串行划界指引。
+
 ## [0.8.0] - 2026-12-26
 
 - 将原先内嵌在 `verify-test-system` 中的两类技术栈有界静态检查拆离为两颗平级「通用基线 + 高信息量模板提示」独立原子（与 `verify-ssot` 同构，接入 `verify-static` 并消除未知技术栈静默跳过盲区）：
