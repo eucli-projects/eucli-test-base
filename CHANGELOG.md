@@ -2,6 +2,14 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.10.0] - 2026-12-31
+
+- 将 `verify-testdata` 升级为第四颗「通用基线 + 高信息量模板提示」原子（复用 `toolutil.BaselineNoticeSpec`，支持 `--json` 结构化输出）：
+  - 新增零写入只读快速模式 `--static`（核验造数注册表预设与主题完整性后输出造数工具日常推荐使用提示与业务主题接入/裁剪清单），注册为 `atom-verify-testdata-static` 并接入 `verify-static`，确保每次本地 `verify-fast` 均主动提醒造数工具的存在与推荐用法且不拖慢并行静检耗时；
+  - 默认完整黑盒沙箱验收模式（`atom-verify-testdata`，保留在 `verify-instances-local`）在通过确定性/增量追加/路径守卫/安全清理/零污染核验后同步输出模板基线定制提示；
+  - 清理 `cmd/eucli-testdata` 中一处冗余 `fs.Usage` 赋值，并补充 `verify-testdata` 静态目录、JSON 结构与负向校验单测。
+- 更新根 `README.md`、`docs/testing.md`、`.dev-tools/README.md`、`cmd/eucli-testdata/README.md` 与 `cmd/verify-testdata/README.md`，显式声明造数工具的存在并明确推荐在日常开发、联调、压测与缺陷复现中优先使用。
+
 ## [0.9.0] - 2026-12-30
 
 - 为 `common/actionrunner` 与 `cmd/run-actions` 新增**有界并发调度能力**（`--parallel` / `--max-jobs <N>`，默认上限取 `min(GOMAXPROCS, 4)`，完全向后兼容默认串行模式）：
