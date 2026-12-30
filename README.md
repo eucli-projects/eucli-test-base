@@ -10,7 +10,7 @@
 
 - **快速本地自检**：执行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-fast`（覆盖静态门禁、元自检与底座单测）。
 - **离线全量验收**：执行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local`（或由 `verify-all` 经 `ci-route` 自动接管/触发云端 CI）。
-- **造隔离测试数据**：执行 `go -C .dev-tools run ./cmd/eucli-testdata list` 查看预设与主题，再以 `--out <外部目录>` 注入。
+- **造隔离测试数据（强烈推荐日常开发与排障使用）**：本底座内置纯 Go 零依赖造数生成器，开发新功能、UI 联调、压测与复现 Bug 时优先使用它生成干净隔离数据（告别手搓脏数据）；执行 `go -C .dev-tools run ./cmd/eucli-testdata list` 查看预设与主题，再以 `--out <外部目录>` 注入。
 - **叠加到新仓库**：先拉取通用源码仓地基，再叠加本模板的 `.dev-tools/`、`.github/workflows/ci.yml` 与 `docs/testing.md`，并按 [测试与治理底座接入指南](docs/testing.md) 接入各语言检查插槽。
 
 ## 完整总目录
@@ -28,9 +28,9 @@
 | 模块 / 工具 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
 | [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎、CI 路由与预览原语 | 扩展新验证原子、接入业务造数主题或编写隔离实机工具时 |
-| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序编排薄封装动作，防循环依赖并跨平台透传退出码 | 维护组合验证入口或排查动作串行调度时 |
+| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序或有界并行编排薄封装动作，防循环依赖并跨平台透传退出码 | 维护组合验证入口或排查动作调度时 |
 | [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI 并保留 `*-local` 兜底 | 调整云端验证路由、排查未推送拦截或离线兜底时 |
-| [测试数据生成器 (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | 测试数据即代码：必备基底 + 主题原子 + 预设 + 冻结故障样本，外部目录注入与安全回收 | 生成确定性隔离数据、扩展业务主题或排查目标目录守卫时 |
+| [测试数据生成器 (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | **推荐日常开发与排障首选**：测试数据即代码（必备基底 + 主题原子 + 预设 + 冻结故障样本），外部目录注入与安全回收 | 日常开发、联调、压测、复现缺陷生成隔离数据或扩展业务主题时 |
 
 ### 三、独立验证原子（均可独立直调且自带负向反证）
 
@@ -44,7 +44,7 @@
 | [硬编码超时反模式基线 (`verify-timeout-baseline`)](.dev-tools/cmd/verify-timeout-baseline/README.md) | 通用基线 + 模板提示：无 `tsconfig.json` 前置地全仓扫描非测试 Go 与 JS/TS 裸写硬编码超时（`AP-01`）并输出定制清单 | Go `http.Client.Timeout` / `context.WithTimeout`、JS/TS `AbortSignal.timeout` 拦截与 `template_baseline` 定制引导 |
 | [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验仓库测试与治理体系自身是否遵守全部技术栈无关硬性规范 | 导入与同级隔离、原子独立性、`.golangci.yml`/密钥/Git/CI 并发与防重触发 (`CI-01`/`CI-02`)、单文件行数上限 (`SIZE-01`)、文档树与洁净度 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 以真实独立探针二进制验证多实例隔离与零污染契约 | 并发端口/数据隔离、锁与端口冲突拒绝、参数优先级、孙进程清零与零污染 |
-| [测试数据端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验 `eucli-testdata` 全生命周期与确定性指纹契约 | 逐字节确定性、防重追加、非法/受保护目录拒绝、安全回收与源码树零污染 |
+| [测试数据基线与端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 通用基线 + 模板提示：校验 `eucli-testdata` 目录与全生命周期确定性契约，并提醒日常推荐用法及按仓接入业务主题 | `--static` 快速目录核验与模板提示接入 `verify-static`，全套确定性/防重追加/路径守卫/安全回收与零污染黑盒验收接入 `verify-instances-local` |
 | [可复现构建验收 (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | 双独立临时目录与独立缓存下核验产物逐字节一致 | Go 静态可复现编译、通用命令文件与 `.zip`/`.tar.gz` 归档逐项差异定位及工作区零污染 |
 | [性能基准验收 (`verify-benchmark`)](.dev-tools/cmd/verify-benchmark/README.md) | 预热加多轮采样的中位数/P95 性能门禁原子 | 内置自基准与外部命令基准、绝对阈值与基线 JSON 回归退化双重门禁 |
 
