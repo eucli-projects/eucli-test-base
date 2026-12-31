@@ -2,6 +2,11 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.10.1] - 2026-12-31
+
+- 优化 `.github/workflows/ci.yml` 的 `actions/setup-go` 配置：由精确锁定 `go-version-file: .dev-tools/go.mod` 改为向上兼容范围 `go-version: '^1.24.0'`，在云端构建机直接命中预装 Go 工具链，省去每次现场下载解压耗时。
+- 扩充 `verify-build-cache` 占位核查清单（补充防临时目录分流导致云端缓存脱靶与预装工具链范围命中两项技术栈无关指引），并同步更新单测。
+
 ## [0.10.0] - 2026-12-31
 
 - 将 `verify-testdata` 升级为第四颗「通用基线 + 高信息量模板提示」原子（复用 `toolutil.BaselineNoticeSpec`，支持 `--json` 结构化输出）：

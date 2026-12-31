@@ -37,7 +37,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: .dev-tools/go.mod
+          go-version: '^1.24.0'
 
       - name: Install golangci-lint
         uses: golangci/golangci-lint-action@v9
