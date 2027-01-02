@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"eucli-test-base-devtools/common/toolutil"
 )
 
 type fakeCall struct {
@@ -481,12 +483,12 @@ func sampleRunViewJSON(id string) string {
 }
 
 func sameCleanPath(a, b string) bool {
-	ca, _ := filepath.EvalSymlinks(a)
-	if ca == "" {
+	ca, err := toolutil.CanonicalPath(a)
+	if err != nil {
 		ca = filepath.Clean(a)
 	}
-	cb, _ := filepath.EvalSymlinks(b)
-	if cb == "" {
+	cb, err := toolutil.CanonicalPath(b)
+	if err != nil {
 		cb = filepath.Clean(b)
 	}
 	return strings.EqualFold(ca, cb)
