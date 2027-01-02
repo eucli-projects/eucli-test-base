@@ -2,6 +2,12 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.11.1] - 2027-01-02
+
+- 根治 `common/cilogs` 在 Windows NTFS 高并发下创建/删除锁文件触发 `STATUS_DELETE_PENDING`（`Access is denied`）的竞态缺陷：
+  - 将 `.archive.lock` 互斥机制由易失创建-删除模式升级为持久锁文件 + 操作系统原生独占文件锁（Windows 使用 `kernel32.dll` `LockFileEx`/`UnlockFileEx`，Unix 使用 `syscall.Flock`），同步消除过期锁清理竞态并在进程异常终止时由内核自动释放；
+  - 补充高并发互斥、上下文取消与确定性超时回归单测 `TestWithArchiveLockHighContentionCancelAndTimeout`。
+
 ## [0.11.0] - 2027-01-02
 
 - 新增云端测试与发版运行日志**本机 100 次滚动档案**能力（纯标准库 Go 零依赖）：
