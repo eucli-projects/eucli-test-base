@@ -2,6 +2,14 @@
 
 本仓库遵循三段式语义化版本规范（`MAJOR.MINOR.PATCH`），每次发版同步打对应 `vX.Y.Z` Git 标签并在本文件记录面向下游的变更摘要。
 
+## [0.11.0] - 2027-01-02
+
+- 新增云端测试与发版运行日志**本机 100 次滚动档案**能力（纯标准库 Go 零依赖）：
+  - 新增公共包 `common/cilogs` 与独立命令行 `cmd/ci-logs`（注册为 `eucli-run.json` 动作 `ci-logs-sync`）：增量拉取全部云端工作流（涵盖 CI 与发版）最近 100 次已完成运行的结构化作业/步骤耗时元数据（`meta.json`）、完整原始日志（`full.log`）与按时间倒序汇总索引（`index.json`），超量自动滚动淘汰最旧场次；
+  - 双形态自适应落点 + 自包含忽略：普通单仓自动解析至主仓公共根 `.ci-logs/`（切分支与临时工作树均不丢日志），多分支并行开发空间（`xxx-dev-space/`）自动解析至外层共享目录 `runtime/ci-logs/`（删退役工作树不丢日志）；首次落盘自动生成局部 `.gitignore`（`*`）彻底防入库；
+  - 扩展 `common/ciroute`（`OnRunComplete` 回调）与 `cmd/ci-route`（默认开启、可用 `--no-archive` 显式关闭）：本机盯盘云端运行结束后自动顺手归档当次运行日志，同时不影响原始 CI 退出码。
+- 统一全仓忽略名单单一事实源：`common/toolutil` 忽略目录表新增 `.ci-logs`，并将 `verify-static-lint` 与 `verify-test-system`（`SIZE-01`）统一收口至 `toolutil.IsIgnoredWalkDir`（同步根治 `.dev-workspace` 与 `.ci-logs` 漏跳竞态）；同步在 `.gitleaks.toml` 与根 `.gitignore` 放行 `.ci-logs/`。
+
 ## [0.10.1] - 2026-12-31
 
 - 优化 `.github/workflows/ci.yml` 的 `actions/setup-go` 配置：由精确锁定 `go-version-file: .dev-tools/go.mod` 改为向上兼容范围 `go-version: '^1.24.0'`，在云端构建机直接命中预装 Go 工具链，省去每次现场下载解压耗时。

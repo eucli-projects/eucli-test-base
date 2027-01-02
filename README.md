@@ -9,7 +9,8 @@
 ## 场景速查
 
 - **快速本地自检**：执行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-fast`（覆盖静态门禁、元自检与底座单测）。
-- **离线全量验收**：执行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local`（或由 `verify-all` 经 `ci-route` 自动接管/触发云端 CI）。
+- **离线全量验收**：执行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local`（或由 `verify-all` 经 `ci-route` 自动接管/触发云端 CI 并在结束后自动归档当次运行日志）。
+- **同步云端日志档案（复盘慢点与故障）**：执行 `go -C .dev-tools run ./cmd/ci-logs --root ..`（或动作 `ci-logs-sync`），增量拉取最近 100 次云端测试与发版完整日志及耗时索引（单仓落主仓 `.ci-logs/`，多分支开发空间落外层 `runtime/ci-logs/`，自带局部 `.gitignore` 绝不入库）。
 - **造隔离测试数据（强烈推荐日常开发与排障使用）**：本底座内置纯 Go 零依赖造数生成器，开发新功能、UI 联调、压测与复现 Bug 时优先使用它生成干净隔离数据（告别手搓脏数据）；执行 `go -C .dev-tools run ./cmd/eucli-testdata list` 查看预设与主题，再以 `--out <外部目录>` 注入。
 - **叠加到新仓库**：先拉取通用源码仓地基，再叠加本模板的 `.dev-tools/`、`.github/workflows/ci.yml` 与 `docs/testing.md`，并按 [测试与治理底座接入指南](docs/testing.md) 接入各语言检查插槽。
 
@@ -29,7 +30,8 @@
 | --- | --- | --- |
 | [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎、CI 路由与预览原语 | 扩展新验证原子、接入业务造数主题或编写隔离实机工具时 |
 | [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序或有界并行编排薄封装动作，防循环依赖并跨平台透传退出码 | 维护组合验证入口或排查动作调度时 |
-| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI 并保留 `*-local` 兜底 | 调整云端验证路由、排查未推送拦截或离线兜底时 |
+| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI（跑完自动归档日志）并保留 `*-local` 兜底 | 调整云端验证路由、排查未推送拦截或离线兜底时 |
+| [云端日志滚动档案 (`ci-logs`)](.dev-tools/cmd/ci-logs/README.md) | 增量拉取最近 100 次云端测试与发版完整日志、作业耗时与汇总索引，自适应单仓/多分支空间落点并自带局部忽略 | 定期复盘云端耗时瓶颈、偶发抖动与历史失败根因时 |
 | [测试数据生成器 (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | **推荐日常开发与排障首选**：测试数据即代码（必备基底 + 主题原子 + 预设 + 冻结故障样本），外部目录注入与安全回收 | 日常开发、联调、压测、复现缺陷生成隔离数据或扩展业务主题时 |
 
 ### 三、独立验证原子（均可独立直调且自带负向反证）
