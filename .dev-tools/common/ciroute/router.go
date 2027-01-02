@@ -325,7 +325,9 @@ func (r *Router) watchRun(ctx context.Context, runID int64, intervalSec int) int
 	idStr := strconv.FormatInt(runID, 10)
 	code, err := r.Runner.Stream(ctx, r.Root, r.Stdout, r.Stderr,
 		"gh", "run", "watch", idStr, "--interval", strconv.Itoa(intervalSec), "--exit-status")
-	r.notifyRunComplete(ctx, runID)
+	if ctx.Err() == nil && err == nil {
+		r.notifyRunComplete(ctx, runID)
+	}
 	if err == nil && code == 0 {
 		return ExitOK
 	}

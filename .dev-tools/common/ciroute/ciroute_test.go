@@ -234,3 +234,26 @@ func TestOnRunCompleteCalledForCompletedAndFailedRuns(t *testing.T) {
 		t.Fatalf("expected OnRunComplete(555), got %v", captured)
 	}
 }
+
+func TestOnRunCompleteNotCalledWhenWatchCanceledOrSpawnFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	r := &Router{
+		Root:   ".",
+		Stdout: &bytes.Buffer{},
+		Stderr: &bytes.Buffer{},
+		Runner: &fakeRunner{
+			onStream: func(string, []string, io.Writer, io.Writer) (int, error) {
+				return 1, context.Canceled
+			},
+		},
+		OnRunComplete: func(context.Context, int64) { called = true },
+	}
+	if code := r.watchRun(ctx, 777, 10); code != ExitFailed {
+		t.Fatalf("expected ExitFailed, got %d", code)
+	}
+	if called {
+		t.Fatal("OnRunComplete must NOT be invoked when watch was canceled or failed to spawn")
+	}
+}

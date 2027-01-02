@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,13 +21,16 @@ type fakeCall struct {
 }
 
 type fakeRunner struct {
+	mu          sync.Mutex
 	lookPathErr error
 	onCapture   func(dir, name string, args []string) (CommandResult, error)
 	calls       []fakeCall
 }
 
 func (f *fakeRunner) Capture(_ context.Context, dir, name string, args ...string) (CommandResult, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, fakeCall{name: name, args: append([]string(nil), args...)})
+	f.mu.Unlock()
 	if f.onCapture != nil {
 		return f.onCapture(dir, name, args)
 	}
@@ -412,6 +416,246 @@ func TestSyncCapsFetchAtMaxRunsDespiteBuffer(t *testing.T) {
 	}
 	if res2.FetchedCount != 0 || res2.SkippedCount != 3 || res2.PrunedCount != 0 || logCalls != 3 {
 		t.Fatalf("expected 0 fetches on pass 2, got res=%+v logCalls=%d", res2, logCalls)
+	}
+}
+
+func TestSafeRunDirPathRejectsWindowsTrailingSpaceAndTraversal(t *testing.T) {
+	base := t.TempDir()
+	badNames := []string{
+		"",
+		" ",
+		".",
+		"..",
+		".. ",
+		". ",
+		"...",
+		"run-1 ",
+		"run-1.",
+		"a/b",
+		`a\b`,
+		"C:",
+		"foo:ads",
+		" leading",
+	}
+	for _, bad := range badNames {
+		if p, err := safeRunDirPath(base, bad); err == nil {
+			t.Fatalf("expected safeRunDirPath(%q) to fail, got %q", bad, p)
+		}
+	}
+	if _, err := safeRunDirPath(base, "20270102-120000-ci-101-success"); err != nil {
+		t.Fatalf("expected valid run dir name to pass, got %v", err)
+	}
+}
+
+func TestCorruptIndexRecoversIntactRunsAndPreservesUnknownSiblingDir(t *testing.T) {
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "recover")
+	fr := &fakeRunner{
+		onCapture: func(_, name string, args []string) (CommandResult, error) {
+			if name == "gh" && len(args) >= 3 && args[1] == "view" {
+				if strings.Contains(strings.Join(args, " "), "--log") {
+					return CommandResult{Stdout: "log-" + args[2] + "\n"}, nil
+				}
+				return CommandResult{Stdout: sampleRunViewJSON(args[2])}, nil
+			}
+			return CommandResult{}, nil
+		},
+	}
+	s := &Syncer{Root: tmp, Runner: fr, Now: time.Now}
+	if _, err := s.ArchiveRun(context.Background(), 301, 10, outDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ArchiveRun(context.Background(), 302, 10, outDir); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an in-flight sibling directory written concurrently by another worktree,
+	// AND corrupt index.json completely.
+	inflightDir := filepath.Join(outDir, RunsDirName, "20270102-999999-inflight-999-pending")
+	if err := os.MkdirAll(inflightDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inflightDir, LogFileName), []byte("in-flight"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, IndexFileName), []byte("{corrupt json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Archiving run 303 must recover runs 301 & 302 from meta.json AND NOT delete inflightDir.
+	res, err := s.ArchiveRun(context.Background(), 303, 10, outDir)
+	if err != nil {
+		t.Fatalf("ArchiveRun after corrupt index failed: %v", err)
+	}
+	if res.TotalRetained != 3 {
+		t.Fatalf("expected all 3 runs retained via meta.json recovery, got %+v", res)
+	}
+	if _, err := os.Stat(inflightDir); err != nil {
+		t.Fatalf("in-flight sibling directory should NOT be deleted: %v", err)
+	}
+}
+
+func TestWorkflowFilterSkipsRunsOlderThanGlobalWindow(t *testing.T) {
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "wf-filter")
+	viewCalls := 0
+	fr := &fakeRunner{
+		onCapture: func(_, name string, args []string) (CommandResult, error) {
+			joined := strings.Join(args, " ")
+			if name == "gh" && len(args) >= 2 && args[1] == "list" {
+				if strings.Contains(joined, "--workflow release.yml") {
+					// Release run 201 is older than global top-2 [205, 204].
+					b, _ := json.Marshal([]ghRunItem{
+						{DatabaseID: 201, WorkflowName: "Release", Status: "completed", Conclusion: "success", CreatedAt: "2027-01-01T01:00:00Z"},
+					})
+					return CommandResult{Stdout: string(b)}, nil
+				}
+				b, _ := json.Marshal([]ghRunItem{
+					{DatabaseID: 205, WorkflowName: "CI", Status: "completed", Conclusion: "success", CreatedAt: "2027-01-01T05:00:00Z"},
+					{DatabaseID: 204, WorkflowName: "CI", Status: "completed", Conclusion: "success", CreatedAt: "2027-01-01T04:00:00Z"},
+				})
+				return CommandResult{Stdout: string(b)}, nil
+			}
+			if name == "gh" && len(args) >= 3 && args[1] == "view" {
+				viewCalls++
+				if strings.Contains(joined, "--log") {
+					return CommandResult{Stdout: "log-" + args[2] + "\n"}, nil
+				}
+				return CommandResult{Stdout: sampleRunViewJSON(args[2])}, nil
+			}
+			return CommandResult{}, nil
+		},
+	}
+
+	s := &Syncer{Root: tmp, Runner: fr, Now: time.Now}
+	if _, err := s.Sync(context.Background(), SyncOptions{MaxRuns: 2, OutDir: outDir}); err != nil {
+		t.Fatal(err)
+	}
+	beforeCalls := viewCalls
+	res, err := s.Sync(context.Background(), SyncOptions{MaxRuns: 2, Workflow: "release.yml", OutDir: outDir})
+	if err != nil {
+		t.Fatalf("filtered sync failed: %v", err)
+	}
+	if res.FetchedCount != 0 || res.PrunedCount != 0 || viewCalls != beforeCalls {
+		t.Fatalf("expected stale workflow run outside global window to be skipped without fetch/prune thrash, got res=%+v deltaCalls=%d", res, viewCalls-beforeCalls)
+	}
+}
+
+func TestAuthErrorsNotMaskedAndIncompleteRunRejected(t *testing.T) {
+	authErrors := []string{
+		"HTTP 401: token expired",
+		"SAML SSO session expired",
+		"x509: certificate has expired or is not yet valid",
+		"HTTP 403: forbidden",
+		"HTTP 502: bad gateway",
+	}
+	for _, msg := range authErrors {
+		if isLogUnavailableError(msg) {
+			t.Fatalf("isLogUnavailableError must NOT mask auth/TLS/server error: %q", msg)
+		}
+	}
+	if !isLogUnavailableError("HTTP 410: log expired") {
+		t.Fatal("expected HTTP 410 log expired to be recognized as unavailable")
+	}
+
+	// ArchiveRun must reject an in_progress run instead of caching an incomplete stub.
+	tmp := t.TempDir()
+	fr := &fakeRunner{
+		onCapture: func(_, name string, args []string) (CommandResult, error) {
+			if name == "gh" && len(args) >= 3 && args[1] == "view" {
+				return CommandResult{Stdout: `{"databaseId":888,"workflowName":"CI","status":"in_progress","conclusion":"","createdAt":"2027-01-02T10:00:00Z"}`}, nil
+			}
+			return CommandResult{}, nil
+		},
+	}
+	s := &Syncer{Root: tmp, Runner: fr, Now: time.Now}
+	if _, err := s.ArchiveRun(context.Background(), 888, 10, filepath.Join(tmp, "out")); err == nil {
+		t.Fatal("expected ArchiveRun to reject non-completed run")
+	}
+}
+
+func TestSyncCheckpointsFetchedRunsOnMidBatchFailure(t *testing.T) {
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "partial")
+	fr := &fakeRunner{
+		onCapture: func(_, name string, args []string) (CommandResult, error) {
+			joined := strings.Join(args, " ")
+			if name == "gh" && len(args) >= 2 && args[1] == "list" {
+				b, _ := json.Marshal([]ghRunItem{
+					{DatabaseID: 202, WorkflowName: "CI", Status: "completed", Conclusion: "success", CreatedAt: "2027-01-01T02:00:00Z"},
+					{DatabaseID: 201, WorkflowName: "CI", Status: "completed", Conclusion: "success", CreatedAt: "2027-01-01T01:00:00Z"},
+				})
+				return CommandResult{Stdout: string(b)}, nil
+			}
+			if name == "gh" && len(args) >= 3 && args[1] == "view" {
+				if args[2] == "201" {
+					return CommandResult{ExitCode: 1, Stderr: "HTTP 502: bad gateway"}, nil
+				}
+				if strings.Contains(joined, "--log") {
+					return CommandResult{Stdout: "log-202\n"}, nil
+				}
+				return CommandResult{Stdout: sampleRunViewJSON("202")}, nil
+			}
+			return CommandResult{}, nil
+		},
+	}
+
+	s := &Syncer{Root: tmp, Runner: fr, Now: time.Now}
+	if _, err := s.Sync(context.Background(), SyncOptions{MaxRuns: 10, OutDir: outDir}); err == nil {
+		t.Fatal("expected mid-batch error on run 201")
+	}
+	idxRaw, err := os.ReadFile(filepath.Join(outDir, IndexFileName))
+	if err != nil {
+		t.Fatalf("expected index.json checkpointed after run 202 succeeded, got err: %v", err)
+	}
+	if !strings.Contains(string(idxRaw), `"databaseId": 202`) {
+		t.Fatalf("expected run 202 recorded in checkpointed index.json, got:\n%s", string(idxRaw))
+	}
+}
+
+func TestConcurrentArchiveRunSerializesWithoutDataLoss(t *testing.T) {
+	tmp := t.TempDir()
+	outDir := filepath.Join(tmp, "concurrent")
+	fr := &fakeRunner{
+		onCapture: func(_, name string, args []string) (CommandResult, error) {
+			if name == "gh" && len(args) >= 3 && args[1] == "view" {
+				if strings.Contains(strings.Join(args, " "), "--log") {
+					return CommandResult{Stdout: "concurrent-log-" + args[2] + "\n"}, nil
+				}
+				return CommandResult{Stdout: sampleRunViewJSON(args[2])}, nil
+			}
+			return CommandResult{}, nil
+		},
+	}
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, 4)
+	for _, id := range []int64{201, 202, 203, 204} {
+		wg.Add(1)
+		go func(runID int64) {
+			defer wg.Done()
+			s := &Syncer{Root: tmp, Runner: fr, Now: time.Now}
+			if _, err := s.ArchiveRun(context.Background(), runID, 10, outDir); err != nil {
+				errCh <- err
+			}
+		}(id)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent ArchiveRun failed: %v", err)
+	}
+
+	idxRaw, err := os.ReadFile(filepath.Join(outDir, IndexFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx ArchiveIndex
+	if err := json.Unmarshal(idxRaw, &idx); err != nil {
+		t.Fatal(err)
+	}
+	if len(idx.Runs) != 4 {
+		t.Fatalf("expected all 4 concurrent runs preserved, got %d (%+v)", len(idx.Runs), idx.Runs)
 	}
 }
 

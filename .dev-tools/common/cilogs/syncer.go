@@ -50,16 +50,17 @@ func (s *Syncer) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error)
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if err := ensureArchiveScaffold(archiveDir); err != nil {
+	if err := ensureArchiveScaffold(ctx, archiveDir, s.nowUTC); err != nil {
 		return SyncResult{}, err
 	}
 
-	existing := loadExistingEntries(archiveDir)
+	existing := loadExistingEntriesWithFallback(archiveDir)
 	remoteRuns, err := s.listRemoteRuns(ctx, maxRuns, opts.Workflow)
 	if err != nil {
 		return SyncResult{}, err
 	}
 
+	updates := make(map[int64]IndexEntry)
 	fetched := 0
 	skipped := 0
 	for _, item := range selectNewestCompleted(remoteRuns, maxRuns) {
@@ -67,15 +68,23 @@ func (s *Syncer) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error)
 			skipped++
 			continue
 		}
-		entry, err := s.fetchAndWriteRun(ctx, archiveDir, item.DatabaseID)
-		if err != nil {
-			return SyncResult{}, err
+		if !opts.Force && !fitsInGlobalWindow(existing, item, maxRuns) {
+			skipped++
+			continue
 		}
+		entry, ferr := s.fetchAndWriteRun(ctx, archiveDir, item.DatabaseID)
+		if ferr != nil {
+			if len(updates) > 0 {
+				_, _, _ = s.commitAndPrune(ctx, archiveDir, updates, maxRuns)
+			}
+			return SyncResult{}, ferr
+		}
+		updates[item.DatabaseID] = entry
 		existing[item.DatabaseID] = entry
 		fetched++
 	}
 
-	retained, pruned, err := s.finalizeIndexAndPrune(archiveDir, existing, maxRuns)
+	retained, pruned, err := s.commitAndPrune(ctx, archiveDir, updates, maxRuns)
 	if err != nil {
 		return SyncResult{}, err
 	}
@@ -106,18 +115,16 @@ func (s *Syncer) ArchiveRun(ctx context.Context, runID int64, maxRuns int, outDi
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if err := ensureArchiveScaffold(archiveDir); err != nil {
+	if err := ensureArchiveScaffold(ctx, archiveDir, s.nowUTC); err != nil {
 		return SyncResult{}, err
 	}
 
-	existing := loadExistingEntries(archiveDir)
 	entry, err := s.fetchAndWriteRun(ctx, archiveDir, runID)
 	if err != nil {
 		return SyncResult{}, err
 	}
-	existing[runID] = entry
 
-	retained, pruned, err := s.finalizeIndexAndPrune(archiveDir, existing, limit)
+	retained, pruned, err := s.commitAndPrune(ctx, archiveDir, map[int64]IndexEntry{runID: entry}, limit)
 	if err != nil {
 		return SyncResult{}, err
 	}
@@ -214,6 +221,9 @@ func (s *Syncer) fetchAndWriteRun(ctx context.Context, archiveDir string, runID 
 	if raw.DatabaseID == 0 {
 		raw.DatabaseID = runID
 	}
+	if !strings.EqualFold(raw.Status, "completed") {
+		return IndexEntry{}, fmt.Errorf("运行 #%d 尚未完成 (status=%s)，拒绝归档残缺日志", runID, raw.Status)
+	}
 
 	logText, logStatus, logErrText, err := s.fetchRunLog(ctx, runID)
 	if err != nil {
@@ -267,9 +277,19 @@ func (s *Syncer) fetchRunLog(ctx context.Context, runID int64) (text, status, er
 
 func isLogUnavailableError(stderr string) bool {
 	lower := strings.ToLower(stderr)
+	for _, hardErr := range []string{
+		"401", "403", "500", "502", "503", "504",
+		"token", "auth", "credential", "certificate", "x509", "sso", "saml", "tls", "timeout", "connection",
+	} {
+		if strings.Contains(lower, hardErr) {
+			return false
+		}
+	}
 	return strings.Contains(lower, "410") ||
 		strings.Contains(lower, "404") ||
-		strings.Contains(lower, "expired") ||
+		strings.Contains(lower, "log expired") ||
+		strings.Contains(lower, "logs expired") ||
+		strings.Contains(lower, "logs have expired") ||
 		strings.Contains(lower, "no logs") ||
 		strings.Contains(lower, "not found")
 }
@@ -357,29 +377,19 @@ func calcDurationSec(startStr, endStr string) int64 {
 	return int64(end.Sub(start).Seconds())
 }
 
-func loadExistingEntries(archiveDir string) map[int64]IndexEntry {
-	out := make(map[int64]IndexEntry)
-	raw, err := os.ReadFile(filepath.Join(archiveDir, IndexFileName))
-	if err != nil {
-		return out
+func fitsInGlobalWindow(existing map[int64]IndexEntry, cand ghRunItem, maxRuns int) bool {
+	if len(existing) < maxRuns {
+		return true
 	}
-	var idx ArchiveIndex
-	if err := json.Unmarshal(raw, &idx); err != nil {
-		return out
+	sorted := sortEntriesNewestFirst(existing)
+	cutoff := sorted[maxRuns-1]
+	if cand.CreatedAt != cutoff.CreatedAt {
+		return cand.CreatedAt > cutoff.CreatedAt
 	}
-	for _, entry := range idx.Runs {
-		runDir, rerr := safeRunDirPath(archiveDir, entry.DirName)
-		if rerr != nil {
-			continue
-		}
-		if info, serr := os.Stat(runDir); serr == nil && info.IsDir() {
-			out[entry.DatabaseID] = entry
-		}
-	}
-	return out
+	return cand.DatabaseID > cutoff.DatabaseID
 }
 
-func (s *Syncer) finalizeIndexAndPrune(archiveDir string, entries map[int64]IndexEntry, maxRuns int) (ArchiveIndex, int, error) {
+func sortEntriesNewestFirst(entries map[int64]IndexEntry) []IndexEntry {
 	sorted := make([]IndexEntry, 0, len(entries))
 	for _, e := range entries {
 		sorted = append(sorted, e)
@@ -390,51 +400,130 @@ func (s *Syncer) finalizeIndexAndPrune(archiveDir string, entries map[int64]Inde
 		}
 		return sorted[i].DatabaseID > sorted[j].DatabaseID
 	})
+	return sorted
+}
 
-	pruned := 0
-	keepDirs := make(map[string]bool, maxRuns)
-	if len(sorted) > maxRuns {
-		for _, drop := range sorted[maxRuns:] {
-			if target, err := safeRunDirPath(archiveDir, drop.DirName); err == nil {
-				if rerr := toolutil.RemoveAllWithRetry(target); rerr == nil {
-					pruned++
+func loadExistingEntriesWithFallback(archiveDir string) map[int64]IndexEntry {
+	out := make(map[int64]IndexEntry)
+	raw, err := os.ReadFile(filepath.Join(archiveDir, IndexFileName))
+	if err == nil {
+		var idx ArchiveIndex
+		if uerr := json.Unmarshal(raw, &idx); uerr == nil {
+			for _, entry := range idx.Runs {
+				runDir, rerr := safeRunDirPath(archiveDir, entry.DirName)
+				if rerr != nil {
+					continue
+				}
+				if info, serr := os.Stat(runDir); serr == nil && info.IsDir() {
+					out[entry.DatabaseID] = entry
 				}
 			}
-		}
-		sorted = sorted[:maxRuns]
-	}
-	for _, keep := range sorted {
-		keepDirs[keep.DirName] = true
-	}
-
-	// Clean up any stale orphaned directory under runs/ (e.g. from --force replacing a conclusion dir).
-	if dirEntries, err := os.ReadDir(filepath.Join(archiveDir, RunsDirName)); err == nil {
-		for _, d := range dirEntries {
-			if !keepDirs[d.Name()] {
-				if target, terr := safeRunDirPath(archiveDir, d.Name()); terr == nil {
-					_ = toolutil.RemoveAllWithRetry(target)
-				}
-			}
+			return out
 		}
 	}
+	return recoverEntriesFromDisk(archiveDir)
+}
 
-	idx := ArchiveIndex{
-		SchemaVersion: ArchiveSchemaVersion,
-		MaxRuns:       maxRuns,
-		ArchiveDir:    archiveDir,
-		UpdatedAt:     s.nowUTC().Format(time.RFC3339),
-		Stats:         computeStats(sorted),
-		Runs:          sorted,
-	}
-	raw, err := json.MarshalIndent(idx, "", "  ")
+func recoverEntriesFromDisk(archiveDir string) map[int64]IndexEntry {
+	out := make(map[int64]IndexEntry)
+	runsDir := filepath.Join(archiveDir, RunsDirName)
+	dirEntries, err := os.ReadDir(runsDir)
 	if err != nil {
-		return ArchiveIndex{}, pruned, err
+		return out
 	}
-	raw = append(raw, '\n')
-	if err := toolutil.AtomicWriteFile(filepath.Join(archiveDir, IndexFileName), raw, 0o644); err != nil {
-		return ArchiveIndex{}, pruned, fmt.Errorf("写入滚动索引失败: %w", err)
+	for _, d := range dirEntries {
+		if !d.IsDir() {
+			continue
+		}
+		runDir, rerr := safeRunDirPath(archiveDir, d.Name())
+		if rerr != nil {
+			continue
+		}
+		metaBytes, merr := os.ReadFile(filepath.Join(runDir, MetaFileName))
+		if merr != nil {
+			continue
+		}
+		var rec RunRecord
+		if uerr := json.Unmarshal(metaBytes, &rec); uerr != nil || rec.DatabaseID <= 0 {
+			continue
+		}
+		rec.DirName = d.Name()
+		out[rec.DatabaseID] = entryFromRecord(rec)
 	}
-	return idx, pruned, nil
+	return out
+}
+
+func (s *Syncer) commitAndPrune(ctx context.Context, archiveDir string, updates map[int64]IndexEntry, maxRuns int) (ArchiveIndex, int, error) {
+	var (
+		idx    ArchiveIndex
+		pruned int
+	)
+	err := withArchiveLock(ctx, archiveDir, s.nowUTC, func() error {
+		merged := loadExistingEntriesWithFallback(archiveDir)
+		var replacedDirs []string
+		for id, fresh := range updates {
+			if prev, exists := merged[id]; exists && prev.DirName != fresh.DirName {
+				replacedDirs = append(replacedDirs, prev.DirName)
+			}
+			merged[id] = fresh
+		}
+
+		sorted := sortEntriesNewestFirst(merged)
+		var dropDirs []string
+		if len(sorted) > maxRuns {
+			for _, drop := range sorted[maxRuns:] {
+				dropDirs = append(dropDirs, drop.DirName)
+			}
+			sorted = sorted[:maxRuns]
+		}
+
+		keepDirs := make(map[string]bool, len(sorted))
+		for _, k := range sorted {
+			keepDirs[k.DirName] = true
+		}
+
+		nextIdx := ArchiveIndex{
+			SchemaVersion: ArchiveSchemaVersion,
+			MaxRuns:       maxRuns,
+			ArchiveDir:    archiveDir,
+			UpdatedAt:     s.nowUTC().Format(time.RFC3339),
+			Stats:         computeStats(sorted),
+			Runs:          sorted,
+		}
+		raw, merr := json.MarshalIndent(nextIdx, "", "  ")
+		if merr != nil {
+			return merr
+		}
+		raw = append(raw, '\n')
+		if werr := toolutil.AtomicWriteFile(filepath.Join(archiveDir, IndexFileName), raw, 0o644); werr != nil {
+			return fmt.Errorf("写入滚动索引失败: %w", werr)
+		}
+
+		// Only remove explicitly pruned or replaced directories (never delete unknown/in-flight sibling dirs).
+		pruned = removeRunDirs(archiveDir, dropDirs, keepDirs)
+		_ = removeRunDirs(archiveDir, replacedDirs, keepDirs)
+
+		idx = nextIdx
+		return nil
+	})
+	return idx, pruned, err
+}
+
+func removeRunDirs(archiveDir string, dirNames []string, keepDirs map[string]bool) int {
+	removed := 0
+	for _, dirName := range dirNames {
+		if keepDirs[dirName] {
+			continue
+		}
+		target, err := safeRunDirPath(archiveDir, dirName)
+		if err != nil {
+			continue
+		}
+		if rerr := toolutil.RemoveAllWithRetry(target); rerr == nil {
+			removed++
+		}
+	}
+	return removed
 }
 
 func computeStats(runs []IndexEntry) ArchiveStats {

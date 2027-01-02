@@ -59,28 +59,40 @@ func resolveMainRepoRoot(ctx context.Context, runner CommandRunner, absRoot stri
 	return filepath.Dir(commonDir)
 }
 
-func ensureArchiveScaffold(archiveDir string) error {
+func ensureArchiveScaffold(ctx context.Context, archiveDir string, nowFn func() time.Time) error {
 	runsDir := filepath.Join(archiveDir, RunsDirName)
 	if err := os.MkdirAll(runsDir, 0o755); err != nil {
 		return fmt.Errorf("创建归档目录失败: %w", err)
 	}
 	gitignorePath := filepath.Join(archiveDir, ".gitignore")
-	if _, err := os.Stat(gitignorePath); os.IsNotExist(err) {
+	if _, err := os.Stat(gitignorePath); err == nil {
+		return nil
+	}
+	return withArchiveLock(ctx, archiveDir, nowFn, func() error {
+		if _, err := os.Stat(gitignorePath); err == nil {
+			return nil
+		}
 		if err := toolutil.AtomicWriteFile(gitignorePath, []byte(selfGitignoreContent), 0o644); err != nil {
 			return fmt.Errorf("写入自忽略 .gitignore 失败: %w", err)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func safeRunDirPath(archiveDir, dirName string) (string, error) {
-	if strings.TrimSpace(dirName) == "" || strings.ContainsAny(dirName, `/\`) || dirName == "." || dirName == ".." {
+	if dirName == "" || dirName != strings.TrimSpace(dirName) {
+		return "", fmt.Errorf("非法运行目录名: %q", dirName)
+	}
+	if strings.TrimRight(dirName, ". ") != dirName {
+		return "", fmt.Errorf("运行目录名禁止尾随点或空格: %q", dirName)
+	}
+	if strings.ContainsAny(dirName, `/\:`) || dirName == "." || dirName == ".." || filepath.Base(dirName) != dirName {
 		return "", fmt.Errorf("非法运行目录名: %q", dirName)
 	}
 	runsDir := filepath.Join(archiveDir, RunsDirName)
 	target := filepath.Join(runsDir, dirName)
 	rel, err := filepath.Rel(runsDir, target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("运行目录路径越界: %q", dirName)
 	}
 	return target, nil

@@ -26,6 +26,12 @@ func TestCILogsHelpAndFlagValidation(t *testing.T) {
 
 	out.Reset()
 	errBuf.Reset()
+	if code := run([]string{"--run-id", "-5"}, &out, &errBuf); code != 2 {
+		t.Fatalf("expected exit 2 for negative --run-id, got %d", code)
+	}
+
+	out.Reset()
+	errBuf.Reset()
 	if code := run([]string{"unexpected-positional"}, &out, &errBuf); code != 2 {
 		t.Fatalf("expected exit 2 for positional arg, got %d", code)
 	}

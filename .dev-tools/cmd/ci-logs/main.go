@@ -55,6 +55,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "[ci-logs] --limit 必须大于 0（当前: %d）\n", *limit)
 		return 2
 	}
+	if *runID < 0 {
+		_, _ = fmt.Fprintf(stderr, "[ci-logs] --run-id 不能为负数（当前: %d）\n", *runID)
+		return 2
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
